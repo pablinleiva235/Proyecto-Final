@@ -5,7 +5,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 from gui.main_window import MainWindow
-from services.recipe_log import ANALOG_UNITS, RecipeDataLog, RecipeLog
+from config.digital_signals import DIGITALSIGNALS
+from services.recipe_log import (
+    ANALOG_UNITS, RECIPE_DIGITAL_SIGNALS, RecipeDataLog, RecipeLog,
+)
 
 
 class RecipeLogTests(unittest.TestCase):
@@ -57,6 +60,20 @@ class RecipeLogTests(unittest.TestCase):
             self.assertIn("Salidas: DOOR_CLOSE_CMD=INACTIVO, DOOR_OPEN_CMD=ACTIVO, MFC1_SETPOINT=2.5 V", line)
             self.assertIn("EOP=NO DISPONIBLE", line)
 
+    def test_recipe_log_records_digital_snapshot_and_unknown_state(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "recipe.log"
+            log = RecipeLog(path)
+            self.assertTrue(log.record(
+                "ERROR DE RECETA",
+                {},
+                digital_states={"RF_ON_CMD": True, "PLASMA_FAIL": None},
+            ))
+            log.close()
+            line = path.read_text(encoding="utf-8")
+            self.assertIn("RF_ON_CMD=ACTIVO", line)
+            self.assertIn("PLASMA_FAIL=NO DISPONIBLE", line)
+
     def test_recipe_data_csv_records_wide_maintenance_schema_and_overwrites(self):
         import csv
 
@@ -69,6 +86,9 @@ class RecipeLogTests(unittest.TestCase):
                 "MFC2_FLOW": None,
                 "THROTTLE_POSITION": 12,
                 "PLASMA": True,
+                "DRIVER_ENABLE": True,
+                "RF_ON_CMD": True,
+                "PLASMA_FAIL": None,
             }
             first = RecipeDataLog(path)
             self.assertTrue(first.record(values, "2026-10-26T14:25:30.875-03:00"))
@@ -81,6 +101,10 @@ class RecipeLogTests(unittest.TestCase):
             self.assertEqual(rows[0]["MFC2_flow_SLPM"], "")
             self.assertEqual(rows[0]["throttle_position_steps"], "12")
             self.assertEqual(rows[0]["plasma_state"], "ON")
+            self.assertTrue(set(RECIPE_DIGITAL_SIGNALS).issubset(DIGITALSIGNALS))
+            self.assertEqual(rows[0]["DRIVER_ENABLE"], "ACTIVO")
+            self.assertEqual(rows[0]["RF_ON_CMD"], "ACTIVO")
+            self.assertEqual(rows[0]["PLASMA_FAIL"], "")
 
             second = RecipeDataLog(path)
             self.assertTrue(second.record({"BARATRON": 0.4}))

@@ -40,6 +40,21 @@ def next_recipe_log_paths(directory=None):
 
 PROCESS_DATA_UNITS = {"BARATRON": "Torr", "CHAMBER_TEMP": "°C"}
 
+# Digital signals retained for recipe diagnostics. Keep this list limited to
+# connected signals that explain recipe interlocks, actuators, and failures.
+RECIPE_DIGITAL_SIGNALS = (
+    "DRIVER_ENABLE",
+    "LAMP1_FAIL", "LAMP2_FAIL", "LAMP3_FAIL", "PLASMA_FAIL",
+    "MAGNETRON_WARNING", "MAGNETRON_OVERHEAT",
+    "THROTTLE_OPEN", "THROTTLE_CLOSED", "DOOR_OPEN", "DOOR_CLOSE",
+    "LAMP1_ON_CMD", "LAMP2_ON_CMD", "LAMP3_ON_CMD", "RF_ON_CMD",
+    "DOOR_OPEN_CMD", "DOOR_CLOSE_CMD",
+    "MFC1_OPEN", "MFC2_OPEN", "PURGE_VALVE_CONTROL",
+    "MAIN_VACUUM_CONTROL", "SOFT_START_CONTROL", "VENT_VALVE_CONTROL",
+    "ATM_SWITCH", "FILAMENT_ENABLE",
+    "STEPPER_DIR", "STEPPER_OUTPUT_ENABLE", "STEPPER_HALF_STEP",
+)
+
 
 class RecipeDataLog:
     """Writes process data samples for a recipe."""
@@ -53,7 +68,11 @@ class RecipeDataLog:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self._file = self.path.open("w", encoding="utf-8", newline="")
             self._writer = csv.writer(self._file)
-            headers = ("timestamp", *(column for column, _, _ in MAINTENANCE_COLUMNS))
+            headers = (
+                "timestamp",
+                *(column for column, _, _ in MAINTENANCE_COLUMNS),
+                *RECIPE_DIGITAL_SIGNALS,
+            )
             self._writer.writerow(headers)
             self._file.flush()
         except (OSError, ValueError) as error:
@@ -78,6 +97,12 @@ class RecipeDataLog:
                     row.append("ON" if bool(value) else "OFF")
                 else:
                     row.append(f"{float(value):g}")
+            for signal in RECIPE_DIGITAL_SIGNALS:
+                value = values.get(signal)
+                if value is None:
+                    row.append("")
+                else:
+                    row.append("ACTIVO" if bool(value) else "INACTIVO")
             self._writer.writerow(row)
             self._file.flush()
             return True
@@ -129,7 +154,10 @@ class RecipeLog:
     def available(self):
         return self._file is not None and self.error is None
 
-    def record(self, event, readings, outputs=None, throttle_position_steps=None):
+    def record(
+        self, event, readings, outputs=None, throttle_position_steps=None,
+        digital_states=None,
+    ):
         if not self.available:
             return False
         timestamp = datetime.now().astimezone().isoformat(timespec="milliseconds")
@@ -143,6 +171,7 @@ class RecipeLog:
                 parts.append(f"{name}={value:g} {unit}")
         event = str(event).replace("\r", " ").replace("\n", " ")
         output_text = self._format_outputs(outputs or {})
+        digital_text = self._format_digital_states(digital_states)
         if throttle_position_steps is None:
             position_text = "NO DISPONIBLE"
         else:
@@ -152,7 +181,9 @@ class RecipeLog:
                 position_text = "NO DISPONIBLE"
         line = (
             f"{timestamp} | {event} | Posición throttle={position_text} | "
-            f"Salidas: {output_text} | " + "; ".join(parts) + "\n"
+            f"Salidas: {output_text} | " + "; ".join(parts)
+            + (f" | Digitales: {digital_text}" if digital_text is not None else "")
+            + "\n"
         )
         try:
             self._file.write(line)
@@ -173,6 +204,18 @@ class RecipeLog:
                 value = "ACTIVO" if value else "INACTIVO"
             formatted.append(f"{name}={value}")
         return ", ".join(formatted)
+
+    @staticmethod
+    def _format_digital_states(digital_states):
+        if digital_states is None:
+            return None
+        formatted = []
+        for name, value in digital_states.items():
+            state = "NO DISPONIBLE" if value is None else (
+                "ACTIVO" if bool(value) else "INACTIVO"
+            )
+            formatted.append(f"{name}={state}")
+        return ", ".join(formatted) if formatted else "ninguna"
 
     def close(self):
         if self._file is None:

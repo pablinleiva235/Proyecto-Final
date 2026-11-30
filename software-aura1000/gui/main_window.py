@@ -405,6 +405,9 @@ class MainWindow(QMainWindow):
         self.signal_controller.signal_sampled.connect(
             self._handle_digital_signal_sampled
         )
+        self.signal_controller.signal_sampled.connect(
+            self.recipe_sequence.digital_sampled
+        )
         # Manejo temporal de errores.
         self.signal_controller.signal_error.connect(
             self._handle_signal_error
@@ -426,7 +429,9 @@ class MainWindow(QMainWindow):
         self.door_sequence.sequence_error.connect(
             self._handle_door_sequence_error
         )
-        self.door_sequence.sequence_error.connect(self.recipe_sequence.controller_error)
+        self.door_sequence.sequence_error.connect(
+            lambda message: self.recipe_sequence.controller_error("Secuencia de puerta", message)
+        )
     # Soft Vacuum
         self.maintainer_screen.soft_vacuum_sequence_requested.connect(
             self.soft_vacuum_sequence.toggle
@@ -437,7 +442,9 @@ class MainWindow(QMainWindow):
         self.soft_vacuum_sequence.sequence_error.connect(
             self._handle_soft_vacuum_sequence_error
         )
-        self.soft_vacuum_sequence.sequence_error.connect(self.recipe_sequence.controller_error)
+        self.soft_vacuum_sequence.sequence_error.connect(
+            lambda message: self.recipe_sequence.controller_error("Secuencia Soft Vacuum", message)
+        )
     # Main Vacuum
         self.maintainer_screen.main_vacuum_sequence_requested.connect(
             self.main_vacuum_sequence.toggle
@@ -448,7 +455,9 @@ class MainWindow(QMainWindow):
         self.main_vacuum_sequence.sequence_error.connect(
             self._handle_main_vacuum_sequence_error
         )
-        self.main_vacuum_sequence.sequence_error.connect(self.recipe_sequence.controller_error)
+        self.main_vacuum_sequence.sequence_error.connect(
+            lambda message: self.recipe_sequence.controller_error("Secuencia Main Vacuum", message)
+        )
     # Vent sequence
         self.maintainer_screen.vent_chamber_sequence_requested.connect(
             self.vent_sequence.toggle
@@ -475,7 +484,9 @@ class MainWindow(QMainWindow):
         self.vent_sequence.sequence_error.connect(
             self._handle_vent_sequence_error
         )
-        self.vent_sequence.sequence_error.connect(self.recipe_sequence.controller_error)
+        self.vent_sequence.sequence_error.connect(
+            lambda message: self.recipe_sequence.controller_error("Secuencia de venteo", message)
+        )
 
         # Lecturas analógicas de mantenimiento.
         self.analog_controller.signal_value_changed.connect(
@@ -570,7 +581,9 @@ class MainWindow(QMainWindow):
             )
         )
         self.throttle_controller.operation_error.connect(self._handle_throttle_error)
-        self.throttle_controller.operation_error.connect(self.recipe_sequence.controller_error)
+        self.throttle_controller.operation_error.connect(
+            lambda message: self.recipe_sequence.controller_error("Controlador throttle", message)
+        )
         self.throttle_controller.startup_homing_failed.connect(
             self._handle_throttle_error
         )
@@ -599,7 +612,9 @@ class MainWindow(QMainWindow):
         self.pressure_controller.operation_error.connect(
             self._handle_pressure_error
         )
-        self.pressure_controller.operation_error.connect(self.recipe_sequence.controller_error)
+        self.pressure_controller.operation_error.connect(
+            lambda message: self.recipe_sequence.controller_error("Controlador de presión", message)
+        )
         self.pressure_controller.setpoint_reached.connect(self.recipe_sequence.pressure_reached)
         self.maintainer_screen.temperature_start_requested.connect(
             self.temperature_controller.start
@@ -622,7 +637,9 @@ class MainWindow(QMainWindow):
         self.temperature_controller.operation_error.connect(
             self._handle_temperature_error
         )
-        self.temperature_controller.operation_error.connect(self.recipe_sequence.controller_error)
+        self.temperature_controller.operation_error.connect(
+            lambda message: self.recipe_sequence.controller_error("Controlador de temperatura", message)
+        )
         self.temperature_controller.setpoint_reached.connect(self.recipe_sequence.temperature_reached)
         self.maintainer_screen.lamps13_requested.connect(self.process_controller.start_lamps13)
         self.maintainer_screen.lamp2_requested.connect(self.process_controller.set_lamp2)

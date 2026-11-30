@@ -1,3 +1,4 @@
+import csv
 import unittest
 from unittest.mock import patch
 from contextlib import redirect_stdout
@@ -228,6 +229,25 @@ class RecipeSequenceTests(unittest.TestCase):
         self.assertEqual(self.sequence.state, RecipeState.WAITING_FOR_WAFER_REMOVAL)
         self.sequence.confirm_wafer_removed(False)
 
+    def test_recipe_logs_digital_transitions_and_unknown_readings(self):
+        self.assertTrue(self.sequence.start(self.recipe))
+        self.sequence.digital_sampled("RF_ON_CMD", True)
+        self.sequence.digital_sampled("PLASMA_FAIL", False)
+        self.sequence.digital_error("PLASMA_FAIL", "lectura no disponible")
+        self.assertTrue(self.sequence._record_process_sample())
+
+        log_text = self.log_path.read_text(encoding="utf-8")
+        self.assertIn("Digitales: DRIVER_ENABLE=ACTIVO", log_text)
+        self.assertIn("Cambio de estado digital: RF_ON_CMD=ACTIVO", log_text)
+        self.assertIn("PLASMA_FAIL=NO DISPONIBLE", log_text)
+        self.assertIn("ERROR DE LECTURA DIGITAL: PLASMA_FAIL", log_text)
+
+        with self.data_log_path.open(encoding="utf-8", newline="") as data_file:
+            rows = list(csv.DictReader(data_file))
+        self.assertEqual(rows[-1]["RF_ON_CMD"], "ACTIVO")
+        self.assertEqual(rows[-1]["PLASMA_FAIL"], "")
+        self.sequence._finish(False, "Fin de prueba.")
+
     def _start_recipe_venting(self):
         self.sequence.start(self.recipe)
         self.door.state = DoorState.CLOSED
@@ -340,6 +360,11 @@ class RecipeSequenceTests(unittest.TestCase):
         self.sequence.update_analog("EOP", 1.99)
 
         self.assertEqual(rf_finished, [True])
+        lines = self.log_path.read_text(encoding="utf-8").splitlines()
+        reason_index = next(i for i, line in enumerate(lines) if "INICIO DE DETENCION" in line)
+        stopping_index = next(i for i, line in enumerate(lines) if "Estado de receta: stopping_process" in line)
+        self.assertIn("origen=Corte por EOP", lines[reason_index])
+        self.assertLess(reason_index, stopping_index)
 
         self.assertEqual(self.sequence.state, RecipeState.VENTING)
         self.assertFalse(self.sequence._rf_timer.isActive())
@@ -474,6 +499,52 @@ class RecipeSequenceTests(unittest.TestCase):
         self.assertFalse(self.pressure.is_active)
         self.assertTrue(any(call[0] == "shutdown" for call in self.mfc.calls))
         self.assertIn("No se confirmaron los caudales MFC", self.sequence._completion_message)
+        lines = self.log_path.read_text(encoding="utf-8").splitlines()
+        reason_line = next(line for line in lines if "INICIO DE DETENCION" in line)
+        self.assertIn("origen=Confirmación de caudales MFC", reason_line)
+        self.assertIn("Pendientes:", reason_line)
+        self.sequence._finish(True, self.sequence._completion_message)
+
+    def test_controller_error_logs_component_and_cause_before_stopping(self):
+        self.sequence.start(self.recipe)
+
+        self.sequence.controller_error(
+            "Temperature",
+            "Falla por sobretemperatura: 200 C; umbral 170 C.",
+        )
+
+        lines = self.log_path.read_text(encoding="utf-8").splitlines()
+        reason_index = next(i for i, line in enumerate(lines) if "INICIO DE DETENCION" in line)
+        stopping_index = next(i for i, line in enumerate(lines) if "Estado de receta: stopping_process" in line)
+        self.assertIn("origen=Controlador Temperature", lines[reason_index])
+        self.assertIn("200 C; umbral 170 C", lines[reason_index])
+        self.assertLess(reason_index, stopping_index)
+        self.sequence._finish(True, self.sequence._completion_message)
+
+    def test_mfc_out_of_range_interlock_logs_measured_cause(self):
+        self.sequence.start(self.recipe)
+
+        self.sequence.interlock_lost(
+            "Falla de caudal: MFC1 consigna 2 SLPM, promedio medido 0.4 SLPM."
+        )
+
+        lines = self.log_path.read_text(encoding="utf-8").splitlines()
+        reason_line = next(line for line in lines if "INICIO DE DETENCION" in line)
+        self.assertIn("origen=Interlock o caudal MFC", reason_line)
+        self.assertIn("MFC1 consigna 2 SLPM, promedio medido 0.4 SLPM", reason_line)
+        self.sequence._finish(True, self.sequence._completion_message)
+
+    def test_plasma_fail_alarm_records_signal_state_and_stop_origin(self):
+        self.sequence.start(self.recipe)
+        self.sequence.digital_sampled("PLASMA_FAIL", True)
+
+        self.sequence.process_alarm("Falla en plasma: PLASMA_FAIL activo.")
+
+        lines = self.log_path.read_text(encoding="utf-8").splitlines()
+        reason_line = next(line for line in lines if "INICIO DE DETENCION" in line)
+        self.assertIn("origen=Señales de falla de proceso", reason_line)
+        self.assertIn("PLASMA_FAIL activo", reason_line)
+        self.assertIn("PLASMA_FAIL=ACTIVO", reason_line)
         self.sequence._finish(True, self.sequence._completion_message)
 
     def test_recipe_event_logs_unavailable_position_without_throttle(self):
@@ -584,6 +655,12 @@ class RecipeSequenceTests(unittest.TestCase):
         self._finish_with_door_open()
         contents = self.log_path.read_text(encoding="utf-8")
         self.assertIn("tiempo_maximo_RF=90 s", contents)
+        lines = contents.splitlines()
+        reason_index = next(i for i, line in enumerate(lines) if "INICIO DE DETENCION" in line)
+        stopping_index = next(i for i, line in enumerate(lines) if "Estado de receta: stopping_process" in line)
+        self.assertIn("origen=Tiempo máximo de RF", lines[reason_index])
+        self.assertLess(reason_index, stopping_index)
+        self.assertIn("origen=Tiempo máximo de RF", lines[-1])
         self.assertIn("Tiempo máximo de RF alcanzado (90 s)", contents)
 
     def test_manual_stop_does_not_signal_rf_completion(self):
@@ -601,6 +678,12 @@ class RecipeSequenceTests(unittest.TestCase):
 
         self.assertEqual(rf_finished, [])
         self.assertEqual(self.sequence.state, RecipeState.VENTING)
+        lines = self.log_path.read_text(encoding="utf-8").splitlines()
+        reason_index = next(i for i, line in enumerate(lines) if "INICIO DE DETENCION" in line)
+        stopping_index = next(i for i, line in enumerate(lines) if "Estado de receta: stopping_process" in line)
+        self.assertIn("origen=Usuario", lines[reason_index])
+        self.assertIn("Receta detenida por el usuario", lines[reason_index])
+        self.assertLess(reason_index, stopping_index)
         self._finish_with_door_open()
 
     def test_process_data_csv_records_all_maintenance_variables_during_recipe(self):
@@ -659,6 +742,12 @@ class RecipeSequenceTests(unittest.TestCase):
         self.assertEqual(self.sequence.state, RecipeState.VENTING)
         self.assertEqual(self.main.state, MainVacuumState.IDLE)
         self.assertFalse(self.sequence._data_sample_timer.isActive())
+        reason_line = next(
+            line for line in self.log_path.read_text(encoding="utf-8").splitlines()
+            if "INICIO DE DETENCION" in line
+        )
+        self.assertIn("origen=Fallo del registro CSV", reason_line)
+        self.assertIn("disco lleno", reason_line)
         self._finish_with_door_open()
         self.assertEqual(self.sequence.state, RecipeState.ERROR)
         self.assertFalse(finished[0][0])
@@ -740,6 +829,11 @@ class RecipeSequenceTests(unittest.TestCase):
         self.sequence.process_alarm("falla crítica simulada")
 
         self.assertEqual(self.sequence.state, RecipeState.STOPPING_PROCESS)
+        lines = self.log_path.read_text(encoding="utf-8").splitlines()
+        reason_index = next(i for i, line in enumerate(lines) if "INICIO DE DETENCION" in line)
+        stopping_index = next(i for i, line in enumerate(lines) if "Estado de receta: stopping_process" in line)
+        self.assertIn("origen=Señales de falla de proceso", lines[reason_index])
+        self.assertLess(reason_index, stopping_index)
         self.assertEqual(self.vent.start_calls, 0)
         self.assertTrue(throttle._timer.isActive())
         self.assertEqual(self.main.state, MainVacuumState.RUNNING)
@@ -851,7 +945,7 @@ class RecipeSequenceTests(unittest.TestCase):
 
             def record(
                 inner_self, event, _readings, outputs=None,
-                throttle_position_steps=None,
+                throttle_position_steps=None, digital_states=None,
             ):
                 if event.startswith("ACCION: Activar Main Vacuum"):
                     inner_self.error = "disco lleno"
@@ -876,6 +970,7 @@ class RecipeSequenceTests(unittest.TestCase):
         self.assertEqual(self.sequence.state, RecipeState.ERROR)
         self.assertFalse(finished[0][0])
         self.assertFalse(self.sequence.log_saved)
+        self.assertEqual(self.sequence._completion_origin, "Fallo del registro de receta")
         self.assertIn(str(self.log_path), finished[0][1])
 
     def test_driver_enable_is_set_only_when_inactive_and_verified(self):

@@ -12,7 +12,8 @@ from logic.main_vacuum_sequence import MainVacuumState
 from logic.soft_vacuum_sequence import SoftVacuumState
 from logic.vent_sequence import VentState
 from services.recipe_log import (
-    RECIPE_DATA_PATH, RECIPE_LOG_PATH, RecipeDataLog, RecipeLog,
+    RECIPE_DATA_PATH, RECIPE_LOG_PATH, RECIPE_DIGITAL_SIGNALS,
+    RecipeDataLog, RecipeLog,
     next_recipe_log_paths,
 )
 
@@ -91,12 +92,17 @@ class RecipeSequence(QObject):
         self._recipe_log = None
         self._recipe_data_log = None
         self._analog_readings = {}
+        self._digital_states = {name: None for name in RECIPE_DIGITAL_SIGNALS}
+        self._digital_log_states = {name: None for name in RECIPE_DIGITAL_SIGNALS}
+        self._digital_read_errors = {}
         self._logging_failed = False
         self._data_logging_failed = False
         self._log_saved = False
         self._data_log_saved = False
         self._finalizing = False
         self._recipe = None
+        self._completion_origin = None
+        self._completion_reason = None
         self._state = RecipeState.IDLE
         self._stopping = False
         self._waiting_for_throttle_rest = False
@@ -185,6 +191,13 @@ class RecipeSequence(QObject):
         self._eop = None
         self._eop_armed = False
         self._failed = False
+        self._completion_origin = None
+        self._completion_reason = None
+        self._digital_read_errors.clear()
+        self._digital_states = {
+            name: self._read_digital_state(name) for name in RECIPE_DIGITAL_SIGNALS
+        }
+        self._digital_log_states = dict(self._digital_states)
         self._completion_message = ""
         self._shutdown_errors = []
         self._vacuum_started = False
@@ -231,7 +244,8 @@ class RecipeSequence(QObject):
             f"presion_proceso={recipe.process_pressure:g} Torr | "
             f"temperatura={recipe.process_temperature:g} C | "
             f"tiempo_maximo_RF={recipe.rf_max_on_time} s | "
-            f"criterio_EOP={'habilitado' if recipe.use_eop else 'deshabilitado'}"
+            f"criterio_EOP={'habilitado' if recipe.use_eop else 'deshabilitado'}",
+            digital_states=self._digital_snapshot(),
         ):
             return False
         if not self._set_state(RecipeState.WAITING_FOR_WAFER):
@@ -346,6 +360,7 @@ class RecipeSequence(QObject):
                         f"RF apagada por EOP inferior a {self.EOP_DROP_THRESHOLD_V:g} V; "
                         f"continúa el cierre normal de la receta.",
                         failed=False,
+                        origin="Corte por EOP",
                     )
 
     def _record_process_sample(self):
@@ -360,6 +375,7 @@ class RecipeSequence(QObject):
             self.throttle.position_steps if self.throttle is not None else None
         )
         values["PLASMA"] = self.process.plasma_active
+        values.update(self._digital_snapshot())
         if not self._recipe_data_log.record(values):
             self._data_logging_failed = True
             self._handle_data_log_failure()
@@ -429,7 +445,8 @@ class RecipeSequence(QObject):
         timeout_seconds = self.MFC_FLOW_CONFIRMATION_TIMEOUT_MS / 1000
         self._fail(
             f"No se confirmaron los caudales MFC dentro de +/-25% en {timeout_seconds:g} segundos. "
-            f"Pendientes: {missing or 'sin lecturas validas'}."
+            f"Pendientes: {missing or 'sin lecturas validas'}.",
+            origin="Confirmación de caudales MFC",
         )
 
     def analog_error(self, name, message):
@@ -438,18 +455,30 @@ class RecipeSequence(QObject):
             return
         if (name in ("MFC1_FLOW", "MFC2_FLOW")
                 and self._state == RecipeState.WAITING_FOR_MFC_FLOWS):
-            self._fail(f"Lectura de caudal {name} perdida: {message}")
+            self._fail(
+                f"Lectura de caudal {name} perdida: {message}",
+                origin=f"Lectura analógica {name}",
+            )
             return
         if name == "BARATRON" and self._state in (
             RecipeState.PUMPING_TO_BASE, RecipeState.POSITIONING_THROTTLE,
             RecipeState.STARTING_GAS_FLOW,
             RecipeState.CONTROLLING_PRESSURE,
         ):
-            self._fail(f"Se perdió la lectura BARATRON: {message}")
+            self._fail(
+                f"Se perdió la lectura BARATRON: {message}",
+                origin="Lectura analógica BARATRON",
+            )
         elif name == "CHAMBER_TEMP" and self._state == RecipeState.CONTROLLING_TEMPERATURE:
-            self._fail(f"Se perdió la lectura de temperatura: {message}")
+            self._fail(
+                f"Se perdió la lectura de temperatura: {message}",
+                origin="Lectura analógica CHAMBER_TEMP",
+            )
         elif name == "EOP" and self._state == RecipeState.RUNNING_PLASMA:
-            self._fail(f"Se perdió la lectura EOP: {message}")
+            self._fail(
+                f"Se perdió la lectura EOP: {message}",
+                origin="Lectura analógica EOP",
+            )
 
     def cache_analog_error(self, name, _message=None):
         self._analog_readings[name] = None
@@ -457,6 +486,9 @@ class RecipeSequence(QObject):
     def digital_value(self, name, active):
         if not self.is_active:
             return
+        if name in self._digital_states:
+            self._digital_states[name] = bool(active)
+            self._digital_read_errors.pop(name, None)
         if self._state == RecipeState.VERIFYING_DOOR_CLOSED_AFTER_RECIPE:
             self._try_finish_after_door_close()
             return
@@ -472,9 +504,34 @@ class RecipeSequence(QObject):
             RecipeState.STOPPING_PROCESS, RecipeState.VENTING,
         ):
             if (name == "DOOR_OPEN" and active) or (name == "DOOR_CLOSE" and not active):
-                self._fail("Se perdio la confirmacion de puerta cerrada durante la receta.")
+                self._fail(
+                    "Se perdio la confirmacion de puerta cerrada durante la receta.",
+                    origin=f"Interlock de puerta ({name})",
+                )
+
+    def digital_sampled(self, name, active):
+        """Cachea cada muestra digital para incluirla en el CSV periódico."""
+        if name in self._digital_states:
+            previous = self._digital_log_states.get(name)
+            self._digital_states[name] = bool(active)
+            self._digital_read_errors.pop(name, None)
+            if self.is_active and previous != bool(active):
+                self._log_event(
+                    f"Cambio de estado digital: {name}={'ACTIVO' if active else 'INACTIVO'}",
+                    digital_states={name: bool(active)},
+                )
+            self._digital_log_states[name] = bool(active)
 
     def digital_error(self, name, message):
+        if name in self._digital_states and self.is_active:
+            self._digital_states[name] = None
+            if self._digital_read_errors.get(name) != str(message):
+                self._digital_read_errors[name] = str(message)
+                self._log_event(
+                    f"ERROR DE LECTURA DIGITAL: {name} | {message}",
+                    digital_states={name: None},
+                )
+            self._digital_log_states[name] = None
         if not self.is_active:
             return
         if (name in ("DOOR_OPEN", "DOOR_CLOSE") and self._state in (
@@ -487,10 +544,11 @@ class RecipeSequence(QObject):
         if name in ("DOOR_OPEN", "DOOR_CLOSE") and self._state not in (
             RecipeState.WAITING_FOR_WAFER, RecipeState.STOPPING_PROCESS,
         ):
-            self._fail(f"No se pudo monitorear {name}: {message}")
+            self._fail(
+                f"No se pudo monitorear {name}: {message}",
+                origin=f"Lectura digital {name}",
+            )
         elif name == "ATM_SWITCH" and self._state == RecipeState.VENTING:
-            if self._recipe_log is not None and not self._logging_failed:
-                self._log_event(f"ERROR DE LECTURA DIGITAL: {name} | {message}")
             self.vent.stop()
             if self.is_active:
                 self._finish(True, f"No se pudo monitorear ATM_SWITCH: {message}")
@@ -514,7 +572,13 @@ class RecipeSequence(QObject):
         if self._state != RecipeState.CONTROLLING_TEMPERATURE:
             return
         if not self._log_event(
-            f"Consigna de temperatura alcanzada: {float(_value):g} C."
+            f"Consigna de temperatura alcanzada: {float(_value):g} C.",
+            digital_states=self._digital_snapshot(),
+        ):
+            return
+        if not self._log_event(
+            "Snapshot digital antes de activar RF/plasma",
+            digital_states=self._digital_snapshot(),
         ):
             return
         if not self._perform_action("Activar RF/plasma", lambda: self.process.set_plasma(True),
@@ -536,6 +600,7 @@ class RecipeSequence(QObject):
             self._begin_shutdown(
                 f"Tiempo máximo de RF alcanzado ({self._recipe.rf_max_on_time} s).",
                 failed=False,
+                origin="Tiempo máximo de RF",
             )
 
     def stop(self):
@@ -555,19 +620,30 @@ class RecipeSequence(QObject):
             if self._state == RecipeState.WAITING_FOR_WAFER:
                 self._finish(False, "Inicio de receta cancelado.")
                 return
-            self._begin_shutdown("Receta detenida por el usuario.", failed=False)
+            self._begin_shutdown(
+                "Receta detenida por el usuario.", failed=False, origin="Usuario"
+            )
 
     def controller_error(self, *_args):
         if not self.is_active:
             return
         message = str(_args[-1]) if _args else "Error en un controlador de proceso."
+        if len(_args) >= 2:
+            component = str(_args[-2])
+            origin = (
+                component
+                if component.startswith(("Controlador ", "Secuencia "))
+                else f"Controlador {component}"
+            )
+        else:
+            origin = "Error de controlador"
         if self._stopping:
             if self._state == RecipeState.VENTING:
                 self._finish(True, self._completion_message + " Error durante el venteo: " + message)
             else:
                 self._shutdown_errors.append(message)
             return
-        self._fail(message)
+        self._fail(message, origin=origin)
 
     def process_state_changed(self, name, enabled):
         if name == "plasma" and not enabled:
@@ -607,12 +683,16 @@ class RecipeSequence(QObject):
 
     def interlock_lost(self, message):
         if self.is_active and not self._stopping:
-            self._fail(message)
+            self._fail(message, origin="Interlock o caudal MFC")
 
     def process_alarm(self, message):
         """Stops the recipe and returns throttle before shutdown/venting."""
         if self.is_active and not self._stopping:
-            self._fail(message, return_throttle_to_rest=True)
+            self._fail(
+                message,
+                return_throttle_to_rest=True,
+                origin="Señales de falla de proceso",
+            )
 
     def abort_for_hardware_failure(self, message):
         """Closes recipe state without issuing more hardware commands."""
@@ -630,7 +710,10 @@ class RecipeSequence(QObject):
         self._stopping = True
         self._failed = True
         self._completion_message = message
+        self._completion_origin = "Falla crítica de hardware"
+        self._completion_reason = message
         self._shutdown_errors = []
+        self._record_shutdown_reason(self._completion_origin, message)
         self._finish(True, message)
 
     def vent_completed(self):
@@ -769,18 +852,27 @@ class RecipeSequence(QObject):
         if not self.pressure.is_active:
             self._fail("No se pudo iniciar el control de presión.")
 
-    def _fail(self, message, return_throttle_to_rest=False):
+    def _fail(
+        self, message, return_throttle_to_rest=False, origin="Falla de secuencia"
+    ):
         if self._recipe_log is not None and not self._logging_failed:
-            if not self._log_event(f"ERROR DE RECETA: {message}"):
+            if not self._log_event(
+                f"ERROR DE RECETA: {message}",
+                digital_states=self._digital_snapshot(),
+            ):
                 return
         self.error_raised.emit(message)
         self._begin_shutdown(
             message,
             failed=True,
             return_throttle_to_rest=return_throttle_to_rest,
+            origin=origin,
         )
 
-    def _begin_shutdown(self, message, failed, return_throttle_to_rest=False):
+    def _begin_shutdown(
+        self, message, failed, return_throttle_to_rest=False,
+        origin="Falla de secuencia",
+    ):
         if self._stopping or not self.is_active:
             return
         self._rf_timer.stop()
@@ -793,10 +885,13 @@ class RecipeSequence(QObject):
         self._stopping = True
         self._waiting_for_throttle_before_gas_flow = False
         self._completion_message = message
+        self._completion_origin = origin
+        self._completion_reason = message
         self._failed = failed
         self._shutdown_errors = []
         self._waiting_for_throttle_rest = False
         self._shutdown_continuation_started = False
+        self._record_shutdown_reason(origin, message)
         self._set_state(RecipeState.STOPPING_PROCESS)
         for label, action, outputs in (
             ("Desactivar RF/plasma", lambda: self.process.set_plasma(False), {"RF_ON_CMD": False}),
@@ -932,9 +1027,17 @@ class RecipeSequence(QObject):
         self._finalizing = True
         final_state = RecipeState.ERROR if failed else RecipeState.COMPLETED
         if self._recipe_log is not None and not self._logging_failed:
+            final_details = (
+                f"origen={self._completion_origin} | motivo={self._completion_reason}"
+                if self._completion_origin is not None else message
+            )
+            if (self._completion_origin is not None
+                    and message != self._completion_reason):
+                final_details += f" | detalle_cierre={message}"
             if not self._log_event(
                 f"Estado final de receta: {final_state.value} | "
-                f"FIN DE RECETA | resultado={'ERROR' if failed else 'OK'} | {message}"
+                f"FIN DE RECETA | resultado={'ERROR' if failed else 'OK'} | {final_details}",
+                digital_states=self._digital_snapshot(),
             ):
                 failed = True
                 message += " No se pudo completar el registro."
@@ -968,14 +1071,17 @@ class RecipeSequence(QObject):
 
     def _set_state(self, state):
         if self._recipe_log is not None and not self._logging_failed:
-            if not self._log_event(f"Estado de receta: {state.value}"):
+            if not self._log_event(
+                f"Estado de receta: {state.value}",
+                digital_states=self._digital_snapshot(),
+            ):
                 if not self._stopping:
                     return False
         self._state = state
         self.state_changed.emit(state)
         return True
 
-    def _log_event(self, event, outputs=None):
+    def _log_event(self, event, outputs=None, digital_states=None):
         if self._recipe_log is None or self._logging_failed:
             return False
         throttle_position_steps = (
@@ -987,6 +1093,7 @@ class RecipeSequence(QObject):
             self._analog_readings,
             outputs=outputs,
             throttle_position_steps=throttle_position_steps,
+            digital_states=digital_states,
         ):
             return True
         self._logging_failed = True
@@ -997,6 +1104,25 @@ class RecipeSequence(QObject):
             return False
         self._handle_log_failure()
         return False
+
+    def _digital_snapshot(self):
+        return {
+            name: self._digital_states.get(name)
+            for name in RECIPE_DIGITAL_SIGNALS
+        }
+
+    def _record_shutdown_reason(self, origin, message):
+        return self._log_event(
+            f"INICIO DE DETENCION | origen={origin} | motivo={message}",
+            digital_states=self._digital_snapshot(),
+        )
+
+    def _read_digital_state(self, name):
+        try:
+            value = self._digital_state_getter(name)
+            return value if isinstance(value, bool) else None
+        except Exception:
+            return None
 
     def _perform_action(self, description, action, safety=False, outputs=None):
         if self._stopping and not safety:
@@ -1020,7 +1146,9 @@ class RecipeSequence(QObject):
             f"{self._recipe_log.error or 'error de escritura'}"
         )
         if self.is_active:
-            self._begin_shutdown(message, failed=True)
+            self._begin_shutdown(
+                message, failed=True, origin="Fallo del registro de receta"
+            )
         else:
             self._finish(True, message)
 
@@ -1034,6 +1162,8 @@ class RecipeSequence(QObject):
             f"{self._recipe_data_log.path}: {self._recipe_data_log.error or 'error de escritura'}"
         )
         if self.is_active:
-            self._begin_shutdown(message, failed=True)
+            self._begin_shutdown(
+                message, failed=True, origin="Fallo del registro CSV"
+            )
         else:
             self._finish(True, message)

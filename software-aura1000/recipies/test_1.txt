@@ -8,6 +8,6 @@ n2_flow = 0.3
 base_pressure = 0.1
 process_pressure = 2.2
 process_temperature = 170
-rf_max_on_time = 80
+rf_max_on_time = 75
 use_eop = false
 

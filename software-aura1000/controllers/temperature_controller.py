@@ -24,6 +24,7 @@ class TemperatureController(QObject):
     HIGH_TEMP_CUTOFF_C = 160.0
     ASSIST_DELTA_C = 10.0
     ASSIST_PULSE_MS = 250
+    ASSIST_COOLDOWN_S = 3.0
     FILTER_SAMPLES = 11
     STALE_READING_SECONDS = 1.5
 
@@ -43,6 +44,7 @@ class TemperatureController(QObject):
         self._target_reached = False
         self._over_temp_since = None
         self._assist_active = False
+        self._last_assist_at = 0.0
         self._assist_timer = QTimer(self)
         self._assist_timer.setSingleShot(True)
         self._assist_timer.timeout.connect(self._stop_assist_pulse)
@@ -193,29 +195,39 @@ class TemperatureController(QObject):
             if temperature > high:
                 self._post_ramp_above_high = True
                 return
-            if not self._post_ramp_above_high:
-                return
-            self._waiting_first_dip = False
-            self._post_ramp_above_high = False
-            if self._process.lamp2_active:
+            if self._post_ramp_above_high:
+                self._waiting_first_dip = False
+                self._post_ramp_above_high = False
+                if self._process.lamp2_active:
+                    print(
+                        f"[TEMP] Caída post-rampa hasta la consigna ({temperature:.1f} °C); "
+                        "apagando LAMP2."
+                    )
+                    if not self._process.set_lamp2(False):
+                        self._abort("No se pudo apagar la lámpara central al completar la rampa.")
+                        return
+                    lamp2_turned_off_post_ramp = True
+            elif temperature <= low:
+                self._waiting_first_dip = False
+                self._post_ramp_above_high = False
                 print(
-                    f"[TEMP] Caída post-rampa hasta la consigna ({temperature:.1f} °C); "
-                    "apagando LAMP2."
+                    f"[TEMP] Sin sobrepico post-rampa ({temperature:.1f} °C <= {low:.1f} °C); "
+                    "liberando histéresis de LAMP2."
                 )
-                if not self._process.set_lamp2(False):
-                    self._abort("No se pudo apagar la lámpara central al completar la rampa.")
-                    return
-                lamp2_turned_off_post_ramp = True
+            else:
+                return
 
         if (
             self._target >= self.HIGH_TEMP_CUTOFF_C
             and temperature <= self._target - self.ASSIST_DELTA_C
             and not self._assist_active
+            and (now - self._last_assist_at) >= self.ASSIST_COOLDOWN_S
         ):
             if not self._process.set_lamps13(True):
                 self._abort("No se pudieron activar las lámparas externas para asistir la recuperación térmica.")
                 return
             self._assist_active = True
+            self._last_assist_at = now
             # debugg de contorl de lamparas y plasma
             print(f"[TEMP] Asistencia térmica: pulso LAMP1/LAMP3 a {temperature:.1f} °C por {self.ASSIST_PULSE_MS} ms.")
             self._assist_timer.start(self.ASSIST_PULSE_MS)
@@ -242,19 +254,19 @@ class TemperatureController(QObject):
                 return
 
     def _emit_target_reached_from_direct_reading(self, temperature):
-        if (
-            self._state != "manteniendo"
-            or self._target is None
-            or self._target_reached
-            or temperature <= self._target
-        ):
-            return
-        self._target_reached = True
-        print(
-            f"[TEMP] Objetivo superado en mantenimiento: "
-            f"{self._target:.1f} °C; lectura directa={temperature:.1f} °C."
-        )
-        self.setpoint_reached.emit(self._target)
+            if (
+                not self.is_active
+                or self._target is None
+                or self._target_reached
+                or temperature < self._target
+            ):
+                return
+            self._target_reached = True
+            print(
+                f"[TEMP] Objetivo alcanzado ({self._state}): "
+                f"{self._target:.1f} °C; lectura directa={temperature:.1f} °C."
+            )
+            self.setpoint_reached.emit(self._target)
 
     def _ramp_threshold(self):
         if self._target <= self.HIGH_TEMP_CUTOFF_C:

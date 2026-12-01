@@ -57,10 +57,37 @@ class NormalOperationEquipmentStatusTests(unittest.TestCase):
             screen.start_cycle_timer()
         self.assertFalse(screen._cycle_reset_timer.isActive())
         self.assertEqual(screen.cycle_timer_value.text(), "00:00:00")
-
         screen.stop_cycle_timer()
         screen._reset_cycle_timer()
         self.assertEqual(screen.cycle_timer_value.text(), "00:00:00")
+
+    def test_plasma_countdown_stops_with_remaining_time(self):
+        screen = NormalOperationScreen()
+        with patch(
+            "gui.normal_operation_screen.time.monotonic",
+            side_effect=[10, 10, 13, 13],
+        ):
+            screen.start_plasma_countdown(90)
+            self.assertEqual(screen.plasma_countdown_value.text(), "00:01:30")
+            screen._update_plasma_countdown()
+            self.assertEqual(screen.plasma_countdown_value.text(), "00:01:27")
+            screen.stop_plasma_countdown()
+
+        self.assertEqual(screen.plasma_countdown_value.text(), "00:01:27")
+        self.assertIsNone(screen._plasma_countdown_started_at)
+        self.assertFalse(screen._plasma_countdown_timer.isActive())
+
+    def test_plasma_countdown_clamps_at_zero(self):
+        screen = NormalOperationScreen()
+        with patch(
+            "gui.normal_operation_screen.time.monotonic",
+            side_effect=[10, 10, 15, 15],
+        ):
+            screen.start_plasma_countdown(5)
+            screen._update_plasma_countdown()
+            screen.stop_plasma_countdown()
+
+        self.assertEqual(screen.plasma_countdown_value.text(), "00:00:00")
 
 
 class SchematicDiagramTests(unittest.TestCase):

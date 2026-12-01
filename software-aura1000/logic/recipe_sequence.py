@@ -151,6 +151,10 @@ class RecipeSequence(QObject):
         return self._state
 
     @property
+    def recipe(self):
+        return self._recipe
+
+    @property
     def is_active(self):
         return self._state not in (
             RecipeState.IDLE, RecipeState.COMPLETED, RecipeState.ERROR,

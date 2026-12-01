@@ -61,10 +61,18 @@ class NormalOperationScreen(QWidget):
         self._drivers_confirmed = False
         self._cycle_started_at = None
         self._cycle_elapsed_seconds = 0
+        self._plasma_countdown_started_at = None
+        self._plasma_countdown_duration = 0
+        self._plasma_countdown_remaining = 0
         self.create_widgets()
         self._cycle_tick_timer = QTimer(self)
         self._cycle_tick_timer.setInterval(1000)
         self._cycle_tick_timer.timeout.connect(self._update_cycle_timer)
+        self._plasma_countdown_timer = QTimer(self)
+        self._plasma_countdown_timer.setInterval(1000)
+        self._plasma_countdown_timer.timeout.connect(
+            self._update_plasma_countdown
+        )
         self._cycle_reset_timer = QTimer(self)
         self._cycle_reset_timer.setSingleShot(True)
         self._cycle_reset_timer.setInterval(120_000)
@@ -148,6 +156,13 @@ class NormalOperationScreen(QWidget):
         set_localized_text(self.cycle_timer_label, text.RECIPE_CYCLE_TIME_LABEL)
         self.cycle_timer_value = QLabel("00:00:00")
         self.cycle_timer_value.setObjectName("OperationReadoutValue")
+        self.plasma_countdown_label = QLabel()
+        self.plasma_countdown_label.setObjectName("OperationReadoutLabel")
+        set_localized_text(
+            self.plasma_countdown_label, text.RECIPE_PLASMA_REMAINING_TIME_LABEL
+        )
+        self.plasma_countdown_value = QLabel("00:00:00")
+        self.plasma_countdown_value.setObjectName("OperationReadoutValue")
         for button in (
             self.new_recipe_button,
             self.load_recipe_button,
@@ -158,6 +173,8 @@ class NormalOperationScreen(QWidget):
         actions_layout.addWidget(self.recipe_status_label)
         actions_layout.addWidget(self.cycle_timer_label)
         actions_layout.addWidget(self.cycle_timer_value)
+        actions_layout.addWidget(self.plasma_countdown_label)
+        actions_layout.addWidget(self.plasma_countdown_value)
         actions_layout.addStretch(1)
 
         self.back_button = QPushButton(text.BACK_BUTTON_TEXT)
@@ -498,6 +515,34 @@ class NormalOperationScreen(QWidget):
         self._cycle_started_at = None
         self._cycle_tick_timer.stop()
         self.cycle_timer_value.setText("00:00:00")
+
+    def start_plasma_countdown(self, duration_seconds):
+        """Cuenta el tiempo máximo de RF de la receta desde el encendido."""
+        self._plasma_countdown_timer.stop()
+        self._plasma_countdown_duration = max(0, int(duration_seconds))
+        self._plasma_countdown_remaining = self._plasma_countdown_duration
+        self._plasma_countdown_started_at = time.monotonic()
+        self._update_plasma_countdown()
+        self._plasma_countdown_timer.start()
+
+    def stop_plasma_countdown(self):
+        """Congela el restante al apagarse el plasma."""
+        if self._plasma_countdown_started_at is not None:
+            self._update_plasma_countdown()
+            self._plasma_countdown_started_at = None
+        self._plasma_countdown_timer.stop()
+
+    def _update_plasma_countdown(self):
+        if self._plasma_countdown_started_at is not None:
+            elapsed = time.monotonic() - self._plasma_countdown_started_at
+            self._plasma_countdown_remaining = max(
+                0, self._plasma_countdown_duration - int(elapsed)
+            )
+        hours, remainder = divmod(self._plasma_countdown_remaining, 3600)
+        minutes, seconds = divmod(remainder, 60)
+        self.plasma_countdown_value.setText(
+            f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+        )
 
     def set_equipment_status(self, status):
         """Actualiza el indicador del equipo en cualquier modo de operación."""

@@ -126,6 +126,7 @@ START_RECIPE_PENDING_TOOLTIP = "Pendiente de integrar las recetas y la secuencia
 STOP_RECIPE_BUTTON = "Detener receta"
 RECIPE_IDLE_STATUS = "Sin receta en ejecución."
 RECIPE_CYCLE_TIME_LABEL = "Tiempo de ciclo"
+RECIPE_PLASMA_REMAINING_TIME_LABEL = "Tiempo restante de plasma"
 START_RECIPE_CONFIRM_TITLE = "Confirmar inicio de receta"
 WAFER_CONFIRM_TITLE = "Carga de oblea"
 WAFER_CONFIRM_MESSAGE = "Inserte la oblea en la cámara y confirme para continuar."
@@ -395,6 +396,7 @@ TUTOR_NAMES = ("Ing. Andres L. Di Donato", "Nombre del tutor 2")
 _ACTIVE_LANGUAGE = "es"
 _SPANISH_TO_ENGLISH = {
     "Tiempo de ciclo": "Cycle time",
+    "Tiempo restante de plasma": "Plasma time remaining",
     "Presión y Temperatura": "Pressure and Temperature",
     "Caudales MFC": "MFC flows",
     "Presión": "Pressure",
@@ -507,7 +509,7 @@ _SPANISH_TO_ENGLISH = {
     "Configurando caudales de gases.": "Setting gas flows.",
     "Regulando presiÃ³n de proceso.": "Controlling process pressure.",
     "Regulando temperatura.": "Controlling temperature.",
-    "Plasma en curso; espera EOP > 8 V y luego EOP < 2 V para finalizar.": "Plasma running; waiting for EOP > 8 V, then EOP < 2 V to finish.",
+    "Plasma en curso": "Plasma running",
     "Apagando proceso de forma segura.": "Safely shutting down process.",
     "Venteando cÃ¡mara; esperando ATM estable.": "Venting chamber; waiting for stable ATM.",
     "Receta completada.": "Recipe completed.",

@@ -646,8 +646,7 @@ class MainWindow(QMainWindow):
         self.maintainer_screen.plasma_requested.connect(self.process_controller.set_plasma)
         self.process_controller.state_changed.connect(self.maintainer_screen.set_process_state)
         self.process_controller.state_changed.connect(
-            lambda name, enabled: self.normal_operation_screen.set_rf_state(enabled)
-            if name == "plasma" else None
+            self._handle_process_module_state
         )
         self.process_controller.state_changed.connect(self.recipe_sequence.process_state_changed)
         self.normal_operation_screen.set_rf_state(self.process_controller.plasma_active)
@@ -897,6 +896,14 @@ class MainWindow(QMainWindow):
     def _handle_rf_finished(self):
         self.normal_operation_screen.set_equipment_status("finished")
 
+    def _handle_process_module_state(self, name, enabled):
+        if name != "plasma":
+            return
+        self.normal_operation_screen.set_rf_state(enabled)
+        if enabled:
+            return
+        self.normal_operation_screen.stop_plasma_countdown()
+
     def _confirm_recipe_wafer(self):
         self.recipe_sequence.confirm_wafer_loaded(
             self.normal_operation_screen.confirm_wafer_loaded()
@@ -912,6 +919,10 @@ class MainWindow(QMainWindow):
         self.normal_operation_screen.set_recipe_status(label)
         if state == RecipeState.CLOSING_DOOR:
             self.normal_operation_screen.start_cycle_timer()
+        elif state == RecipeState.RUNNING_PLASMA:
+            self.normal_operation_screen.start_plasma_countdown(
+                self.recipe_sequence.recipe.rf_max_on_time
+            )
         elif state == RecipeState.WAITING_FOR_WAFER_REMOVAL:
             self.normal_operation_screen.stop_cycle_timer()
         running = self.recipe_sequence.is_active

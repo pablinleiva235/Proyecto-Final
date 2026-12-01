@@ -145,6 +145,7 @@ def _build_runtime(app, settings_manager, simulated):
         soft_vacuum_sequence=soft_vacuum_sequence,
         main_vacuum_sequence=main_vacuum_sequence,
         vent_sequence=vent_sequence,
+        preserve_driver_enabled=True,
     )
     shutdown_controller = ShutdownController(shutdown_sequence=shutdown_sequence)
     main_window = MainWindow(

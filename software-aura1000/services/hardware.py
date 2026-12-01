@@ -63,7 +63,7 @@ class Hardware:
     # ===========================================================================================
     #                    FUNCION DE ESTADO SEGURO EN EL APAGADO/EMERGENCIA
     # ===========================================================================================
-    def shutdown_state(self, result_callback=None):
+    def shutdown_state(self, result_callback=None, preserve_driver_enabled=False):
         """Intenta cada salida de estado seguro por separado y devuelve fallas."""
         errors = []
         driver_config = DIGITALSIGNALS.get("DRIVER_ENABLE")
@@ -160,6 +160,7 @@ class Hardware:
         if driver_config is None:
             return errors
         driver_initial_active = (
+            True if preserve_driver_enabled else
             int(driver_config["initial_state"]) == int(driver_config["active_state"])
         )
         try:
@@ -171,7 +172,7 @@ class Hardware:
                 result_callback,
                 "DRIVER_ENABLE",
                 True,
-                f"estado inicial confirmado={driver_initial_active}",
+                f"{'activo preservado' if preserve_driver_enabled else 'estado inicial confirmado=' + str(driver_initial_active)}",
             )
         except Exception as error:
             message = f"DRIVER_ENABLE: no se pudo aplicar initial_state: {error}"

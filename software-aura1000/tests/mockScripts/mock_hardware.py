@@ -353,7 +353,7 @@ class MockHardware:
         return self._analog_outputs[signal_name]
 
 
-    def shutdown_state(self, result_callback=None):
+    def shutdown_state(self, result_callback=None, preserve_driver_enabled=False):
         """
         Simula el estado seguro global del hardware.
 
@@ -365,10 +365,15 @@ class MockHardware:
             if signal["dir"] != "OUT":
                 continue
             try:
-                self._digital_states[signal_name] = (
-                    signal["initial_state"] == signal["active_state"]
+                preserve_driver = (
+                    preserve_driver_enabled and signal_name == "DRIVER_ENABLE"
                 )
-                requested_value = int(signal["initial_state"])
+                requested_value = int(
+                    signal["active_state"] if preserve_driver else signal["initial_state"]
+                )
+                self._digital_states[signal_name] = (
+                    requested_value == signal["active_state"]
+                )
                 readback_value = int(
                     self._digital_states[signal_name]
                     == bool(signal["active_state"])

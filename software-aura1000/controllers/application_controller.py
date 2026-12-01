@@ -95,12 +95,10 @@ class ApplicationController(QObject):
     def start(self) -> None:
         """Inicia el ciclo de vida de la aplicación."""
 
-        # MainWindow permanece oculto hasta completar el pre-encendido.
-        self._main_window.hide()
-
-        # Muestra la interfaz inicial de espera.
+        # Muestra el preencendido en el stack de la ventana principal.
         self._startup_screen.show_waiting_for_power()
-        self._startup_screen.showFullScreen()
+        self._main_window.show_startup_screen()
+        self._main_window.showFullScreen()
 
         if self._simulated:
             # Inicia automáticamente la secuencia porque no hay señal física.
@@ -144,10 +142,8 @@ class ApplicationController(QObject):
         #Realiza la transición de StartupScreen a MainWindow.
         # Inicia el homing sin esperar su finalización para pasar a READY.
         self._main_window.home_throttle_after_startup()
-        # Oculta la pantalla de inicio.
-        self._startup_screen.hide()
-        # Muestra la aplicación principal.
-        self._main_window.showFullScreen()
+        # Cambia a la bienvenida en la misma ventana.
+        self._main_window.show_application_home()
         # Comienza a supervisar la solicitud física de apagado.
         self._power_controller.start_shutdown_monitoring()
 

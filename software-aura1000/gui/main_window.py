@@ -17,7 +17,7 @@ from config_gui.strings import (
     MAINTENANCE_EXIT_CONFIRMATION_MESSAGE,
     MAINTENANCE_SHUTDOWN_ERROR_TITLE,
 )
-from config_gui.constants import (WELCOME_SCREEN,MAINTAINER_SCREEN,STATISTICS_SCREEN,NORMAL_OPERATION_SCREEN)
+from config_gui.constants import (WELCOME_SCREEN, STARTUP_SCREEN, MAINTAINER_SCREEN, STATISTICS_SCREEN, NORMAL_OPERATION_SCREEN)
 from config_gui.maintainer_signals import (MAINTAINER_SIGNALS,MAINTAINER_OUTPUT_SIGNALS)
 
 from controllers.navigation_controller import NavigationController
@@ -40,6 +40,7 @@ from gui.welcome_screen import WelcomeScreen
 from gui.maintainer_screen import MaintainerScreen
 from gui.statistics_screen import StatisticsScreen
 from gui.normal_operation_screen import NormalOperationScreen
+from gui.startup_screen import StartupScreen
 from gui.login_dialog import LoginDialog
 from gui.settings_dialog import SettingsDialog
 from gui.mfc_calibration_dialog import MFCCalibrationDialog
@@ -69,6 +70,7 @@ class MainWindow(QMainWindow):
         settings_manager=None,
         use_mock_hardware=USE_MOCK_HARDWARE,
         shutdown_sequence=None,
+        startup_screen=None,
     ):
         super().__init__()
 
@@ -83,6 +85,7 @@ class MainWindow(QMainWindow):
         self._maintenance_shutdown_error = None
         self.settings_manager = settings_manager
         self.use_mock_hardware = bool(use_mock_hardware)
+        self.startup_screen = startup_screen or StartupScreen()
         self._mfc_calibration_dialogs = {}
 
 
@@ -105,6 +108,7 @@ class MainWindow(QMainWindow):
         # Componentes principales de la aplicación
         self.central_widget = QWidget()
         self.top_bar = TopBarWidget(simulation_mode=self.use_mock_hardware)
+        self.top_bar.hide()
         self.stack = QStackedWidget()
 
         # Pantallas
@@ -119,6 +123,10 @@ class MainWindow(QMainWindow):
         self.navigation_controller = NavigationController(self.stack)
 
         # Registra las pantallas con nombres lógicos
+        self.navigation_controller.register_screen(
+            STARTUP_SCREEN,
+            self.startup_screen,
+        )
         self.navigation_controller.register_screen(
             WELCOME_SCREEN,
             self.welcome_screen,
@@ -278,6 +286,16 @@ class MainWindow(QMainWindow):
 
         self.central_widget.setLayout(main_layout)
         self.setCentralWidget(self.central_widget)
+
+    def show_startup_screen(self):
+        """Muestra el preencendido dentro de la ventana principal."""
+        self.top_bar.hide()
+        self.navigation_controller.show_screen(STARTUP_SCREEN)
+
+    def show_application_home(self):
+        """Muestra la bienvenida y la barra superior tras el preencendido."""
+        self.navigation_controller.show_screen(WELCOME_SCREEN)
+        self.top_bar.show()
 
     def connect_signals(self):
         self._schematic_module_states = {

@@ -1,4 +1,5 @@
 WELCOME_SCREEN = "welcome"
+STARTUP_SCREEN = "startup"
 MAINTAINER_SCREEN = "maintainer"
 STATISTICS_SCREEN = "statistics"
 NORMAL_OPERATION_SCREEN = "normal_operation"

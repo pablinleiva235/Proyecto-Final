@@ -156,6 +156,7 @@ def _build_runtime(app, settings_manager, simulated):
         shutdown_sequence=maintenance_shutdown_sequence,
         settings_manager=settings_manager,
         use_mock_hardware=simulated,
+        startup_screen=startup_screen,
     )
 
     from controllers.application_controller import ApplicationController

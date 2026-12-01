@@ -96,7 +96,20 @@ class MFCCalibrationDialog(QDialog):
         self.progress_bar.setValue(self._completed)
 
         current_index = min(self._completed, len(self.references) - 1)
-        if phase == "measuring":
+        if phase == "stabilizing":
+            set_localized_text(
+                self.phase_label,
+                "Estabilizando punto {number} de {total}...",
+            )
+            self.phase_label.setText(
+                tr("Estabilizando punto {number} de {total}...").format(
+                    number=current_index + 1, total=total
+                )
+            )
+            self.current_point_label.setText(
+                tr("Caudal de calibración: {flow:g} SLPM").format(flow=current_flow)
+            )
+        elif phase == "measuring":
             set_localized_text(
                 self.phase_label,
                 "Midiendo punto {number} de {total}...",
@@ -140,8 +153,8 @@ class MFCCalibrationDialog(QDialog):
             if row < self._completed and flow in offsets:
                 self._set_cell(row, 2, f"{offsets[flow]:+.4f} SLPM")
                 self._set_cell(row, 3, tr("Completado"))
-            elif phase == "measuring" and row == self._completed:
-                self._set_cell(row, 3, tr("Midiendo"))
+            elif phase in ("stabilizing", "measuring") and row == self._completed:
+                self._set_cell(row, 3, tr("Estabilizando" if phase == "stabilizing" else "Midiendo"))
             elif phase == "saving" and row < self._completed:
                 self._set_cell(row, 3, tr("Completado"))
 

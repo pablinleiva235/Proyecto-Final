@@ -711,6 +711,8 @@ _SPANISH_TO_ENGLISH = {
     "Punto {number}": "Point {number}",
     "Pendiente": "Pending",
     "Preparando calibración...": "Preparing calibration...",
+    "Estabilizando punto {number} de {total}...": "Stabilizing point {number} of {total}...",
+    "Estabilizando": "Stabilizing",
     "Punto actual: —": "Current point: —",
     "Midiendo punto {number} de {total}...": "Measuring point {number} of {total}...",
     "Caudal de calibración: {flow:g} SLPM": "Calibration flow: {flow:g} SLPM",

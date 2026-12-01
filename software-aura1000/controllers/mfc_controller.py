@@ -35,7 +35,8 @@ class MFCController(QObject):
     }
     MONITOR_WINDOW_S = 3.0
 
-    CALIBRATION_WINDOW_MS = 3000
+    CALIBRATION_SETTLE_MS = 2000
+    CALIBRATION_MEASUREMENT_MS = 1000
 
     def __init__(self, hardware, can_operate=None, parent=None):
         super().__init__(parent)
@@ -168,7 +169,8 @@ class MFCController(QObject):
         self.flow_measured.emit(mfc_name, flow)
         calibration = self._calibrations.get(mfc_name)
         if calibration is not None:
-            calibration["samples"].append(flow)
+            if calibration["phase"] == "measuring":
+                calibration["samples"].append(flow)
             return
         if not self._can_operate():
             self._clear_samples()
@@ -222,14 +224,14 @@ class MFCController(QObject):
                 "previous_target": previous_target,
                 "started_at": datetime.now().astimezone().isoformat(timespec="seconds"),
                 "samples": [],
+                "phase": "stabilizing",
             }
-            self._start_calibration_point(mfc_name)
             timer = QTimer(self)
             timer.setSingleShot(True)
-            timer.timeout.connect(lambda name=mfc_name: self._complete_calibration_point(name))
+            timer.timeout.connect(lambda name=mfc_name: self._advance_calibration_phase(name))
             self._calibration_timers[mfc_name] = timer
             self.calibration_state_changed.emit(mfc_name, True)
-            timer.start(self.CALIBRATION_WINDOW_MS)
+            self._start_calibration_point(mfc_name)
         except Exception as error:
             self._calibrations.pop(mfc_name, None)
             timer = self._calibration_timers.pop(mfc_name, None)
@@ -256,26 +258,42 @@ class MFCController(QObject):
         self._write_analog(config["output"], self.flow_to_voltage(mfc_name, reference, offset=0.0))
         self._targets[mfc_name] = reference
         calibration["samples"] = []
+        calibration["phase"] = "stabilizing"
         self._clear_samples(mfc_name)
-        self._emit_calibration_progress(mfc_name, "measuring", reference)
+        self._emit_calibration_progress(mfc_name, "stabilizing", reference)
+        self._calibration_timers[mfc_name].start(self.CALIBRATION_SETTLE_MS)
+
+    def _advance_calibration_phase(self, mfc_name):
+        calibration = self._calibrations.get(mfc_name)
+        if calibration is None:
+            return
+        if calibration["phase"] == "stabilizing":
+            calibration["phase"] = "measuring"
+            calibration["samples"] = []
+            reference = calibration["flows"][calibration["index"]]
+            self._emit_calibration_progress(mfc_name, "measuring", reference)
+            self._calibration_timers[mfc_name].start(self.CALIBRATION_MEASUREMENT_MS)
+        elif calibration["phase"] == "measuring":
+            self._complete_calibration_point(mfc_name)
 
     def _complete_calibration_point(self, mfc_name):
         calibration = self._calibrations.get(mfc_name)
         if calibration is None:
             return
         try:
+            if calibration["phase"] != "measuring":
+                raise RuntimeError("La medición del punto de calibración aún no comenzó.")
             if not self._can_operate():
                 raise RuntimeError("Se perdio un interlock durante la calibracion.")
             samples = calibration["samples"]
             if not samples:
-                raise RuntimeError("No se recibieron lecturas validas durante los 3 segundos del punto de calibracion.")
+                raise RuntimeError("No se recibieron lecturas válidas durante el segundo de medición del punto de calibración.")
             reference = calibration["flows"][calibration["index"]]
             calibration["offsets"][reference] = sum(samples) / len(samples) - reference
             calibration["index"] += 1
             self._emit_calibration_progress(mfc_name, "point_complete", reference)
             if calibration["index"] < len(calibration["flows"]):
                 self._start_calibration_point(mfc_name)
-                self._calibration_timers[mfc_name].start(self.CALIBRATION_WINDOW_MS)
             else:
                 self._emit_calibration_progress(mfc_name, "saving", reference)
                 self._finish_calibration(mfc_name)

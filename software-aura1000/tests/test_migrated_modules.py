@@ -112,23 +112,29 @@ class MigratedModulesTests(unittest.TestCase):
             controller.calibration_progress.connect(lambda *args: progress.append(args))
             controller.calibrate_output_offset("MFC1")
             self.assertEqual(controller._targets["MFC1"], 1.0)
+            # Samples during the two-second stabilization phase are discarded.
+            controller.update_flow_measurement("MFC1", 0.0)
+            controller._advance_calibration_phase("MFC1")
             for expected in controller.CALIBRATION_FLOWS["MFC1"]:
-                measured = expected + expected / 10.0
+                measured = expected + 0.16
                 voltage = measured / (10.0 * 0.981) * 5.0
                 for _ in range(3):
                     controller.update_flow_measurement("MFC1", voltage)
-                controller._complete_calibration_point("MFC1")
+                controller._advance_calibration_phase("MFC1")
+                if expected != controller.CALIBRATION_FLOWS["MFC1"][-1]:
+                    controller._advance_calibration_phase("MFC1")
 
             self.assertEqual(len(results), 1)
             self.assertTrue(results[0][1])
             self.assertTrue(results[0][4])
             phases = [event[1] for event in progress]
+            self.assertEqual(phases.count("stabilizing"), 6)
             self.assertEqual(phases.count("measuring"), 6)
             self.assertEqual(phases.count("point_complete"), 6)
             self.assertIn("saving", phases)
             self.assertEqual(phases[-1], "completed")
             for expected, measured_offset in controller.calibration_table("MFC1").items():
-                self.assertAlmostEqual(measured_offset, expected / 10.0)
+                self.assertAlmostEqual(measured_offset, 0.16)
             self.assertTrue(controller.calibration_date("MFC1"))
             self.assertFalse(controller._valves["MFC1"])
             self.assertEqual(self.hardware.get_analog_output("MFC1_SETPOINT"), 0.0)
@@ -136,11 +142,11 @@ class MigratedModulesTests(unittest.TestCase):
             reloaded = MFCController(self.hardware, can_operate=lambda: True)
             self.assertEqual(reloaded.calibration_table("MFC1"), controller.calibration_table("MFC1"))
             self.assertEqual(reloaded.calibration_date("MFC1"), controller.calibration_date("MFC1"))
-            reloaded.set_flow("MFC1", 2.4)
-            chosen_offset = reloaded.calibration_table("MFC1")[2.0]
+            reloaded.set_flow("MFC1", 3.0)
+            chosen_offset = reloaded.calibration_table("MFC1")[3.0]
             self.assertAlmostEqual(
                 self.hardware.get_analog_output("MFC1_SETPOINT"),
-                (2.4 - chosen_offset) / 0.981 / 10.0 * 5.0,
+                (3.0 - chosen_offset) / 0.981 / 10.0 * 5.0,
             )
 
     def test_mfc_calibration_failure_keeps_previous_table_and_date(self):
@@ -178,9 +184,11 @@ class MigratedModulesTests(unittest.TestCase):
             controller.calibration_finished.connect(lambda *args: results.append(args))
             controller.calibration_progress.connect(lambda *args: progress.append(args))
             controller.calibrate_output_offset("MFC2")
+            controller._advance_calibration_phase("MFC2")
             controller.update_flow_measurement("MFC2", 0.12 / 1.0 * 5.0)
-            controller._complete_calibration_point("MFC2")
-            controller._complete_calibration_point("MFC2")
+            controller._advance_calibration_phase("MFC2")
+            controller._advance_calibration_phase("MFC2")
+            controller._advance_calibration_phase("MFC2")
 
             self.assertFalse(results[0][1])
             self.assertFalse(results[0][4])

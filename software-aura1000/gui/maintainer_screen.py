@@ -680,7 +680,10 @@ class MaintainerScreen(QWidget):
         layout.setVerticalSpacing(20)
         for index, (name, label, unit, icon) in enumerate(names):
             row, column = divmod(index, 2)
-            card = AnalogReadoutCard(label, unit, icon)
+            card = AnalogReadoutCard(
+                label, "" if name == "EOP" else unit, icon,
+                show_eop_gauge=name == "EOP",
+            )
             layout.addWidget(card, row, column)
             self._analog_values[name] = card
 

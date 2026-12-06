@@ -19,6 +19,7 @@ from PyQt5.QtWidgets import (
 import config_gui.strings as text
 from gui.widgets.localization import set_localized_text, translate_widget_tree
 from gui.widgets.status_indicator import StatusIndicatorWidget
+from gui.widgets.eop_gauge import EOPGauge
 from gui.widgets.schematic_diagram import SchematicDiagramWidget
 from gui.recipe_dialogs import RecipeEditorDialog, RecipeViewerDialog
 from services.recipe_service import RecipeError, RecipeService
@@ -36,7 +37,7 @@ class NormalOperationScreen(QWidget):
         "BARATRON": (text.OPERATION_PRESSURE_LABEL, "Torr", 3),
         "MFC1_FLOW": (text.OPERATION_MFC1_LABEL, "SLPM", 3),
         "MFC2_FLOW": (text.OPERATION_MFC2_LABEL, "SLPM", 3),
-        "EOP": (text.OPERATION_EOP_LABEL, "V", 3),
+        "EOP": (text.OPERATION_EOP_LABEL, "", 0),
     }
 
     EQUIPMENT_STATES = {
@@ -245,6 +246,18 @@ class NormalOperationScreen(QWidget):
         unit_label = QLabel(unit)
         unit_label.setObjectName("OperationReadoutUnit")
         details.addWidget(name_label)
+        gauge = None
+        error_label = None
+        if signal_name == "EOP":
+            value_label.hide()
+            unit_label.hide()
+            gauge = EOPGauge()
+            gauge.setObjectName("OperationEOPGauge")
+            details.addWidget(gauge)
+            error_label = QLabel()
+            error_label.setObjectName("OperationReadoutLabel")
+            error_label.hide()
+            details.addWidget(error_label)
         value_row = QHBoxLayout()
         value_row.setSpacing(4)
         value_row.addWidget(value_label)
@@ -262,6 +275,8 @@ class NormalOperationScreen(QWidget):
             "unit": unit_label,
             "decimals": decimals,
             "indicator": indicator,
+            "gauge": gauge,
+            "error": error_label,
         }
         return card
 
@@ -326,6 +341,12 @@ class NormalOperationScreen(QWidget):
         if readout is None:
             return
         value = float(value)
+        if readout["gauge"] is not None:
+            readout["gauge"].set_value(value)
+            readout["error"].clear()
+            readout["error"].hide()
+            readout["gauge"].setToolTip("")
+            return
         readout["value"].setProperty("i18nSourceText_text", None)
         readout["value"].setText(f"{value:.{readout['decimals']}f}")
         readout["value"].setToolTip("")
@@ -334,8 +355,14 @@ class NormalOperationScreen(QWidget):
         readout = self._readouts.get(signal_name)
         if readout is None:
             return
-        set_localized_text(readout["value"], text.OPERATION_READING_ERROR)
-        readout["value"].setToolTip(str(message))
+        if readout["gauge"] is not None:
+            readout["gauge"].set_value(None)
+            set_localized_text(readout["error"], text.OPERATION_READING_ERROR)
+            readout["error"].setToolTip(str(message))
+            readout["error"].show()
+        else:
+            set_localized_text(readout["value"], text.OPERATION_READING_ERROR)
+            readout["value"].setToolTip(str(message))
 
     def _new_recipe(self):
         try:

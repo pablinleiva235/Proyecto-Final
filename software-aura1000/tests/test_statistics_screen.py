@@ -334,6 +334,51 @@ class StatisticsScreenTests(unittest.TestCase):
         self.assertIs(screen.footer_buttons.itemAt(1).widget(), screen.back_button)
         self.assertEqual(screen.tabs.objectName(), "StatisticsTabs")
 
+    def test_digital_tab_loads_csv_groups_signals_and_uses_shared_timeline(self):
+        with TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            path = directory / "recipe_data_1.csv"
+            path.write_text(
+                "timestamp,PLASMA,LAMP1_FAIL,MAGNETRON_WARNING,DOOR_OPEN,DOOR_OPEN_CMD\n"
+                "2026-11-03T12:00:00-03:00,OFF,INACTIVO,ACTIVO,INACTIVO,ACTIVO\n"
+                "2026-11-03T12:00:02-03:00,ON,ACTIVO,INACTIVO,ACTIVO,INACTIVO\n",
+                encoding="utf-8",
+            )
+            with patch.object(statistics_module, "RECIPE_LOG_DIRECTORY", directory), \
+                    patch.object(statistics_module, "RECIPE_DATA_PATH", directory / "recipe_data.csv"):
+                screen = StatisticsScreen(data_path=path)
+
+            groups = dict(screen.digital_plot.groups)
+            self.assertEqual(screen.tabs.tabText(2), "Digitales")
+            self.assertEqual(screen.digital_path, path)
+            self.assertEqual(groups[statistics_module.STATISTICS_DIGITAL_OUTPUTS], [
+                ("DOOR_OPEN_CMD", [(0.0, 1.0), (2.0, 0.0)])
+            ])
+            self.assertEqual(groups[statistics_module.STATISTICS_DIGITAL_INPUTS], [
+                ("DOOR_OPEN", [(0.0, 0.0), (2.0, 1.0)])
+            ])
+            self.assertEqual(groups[statistics_module.STATISTICS_DIGITAL_FAILURES], [
+                ("LAMP1_FAIL", [(0.0, 0.0), (2.0, 1.0)]),
+                ("MAGNETRON_WARNING", [(0.0, 1.0), (2.0, 0.0)]),
+            ])
+            self.assertEqual(screen.digital_plot.duration, 2.0)
+            self.assertNotIn("PLASMA", str(groups))
+            self.assertEqual(screen.digital_separator.frameShape(), statistics_module.QFrame.HLine)
+            self.assertEqual(len(set(screen.digital_plot.SIGNAL_COLORS[:4])), 4)
+            screen.digital_plot.resize(900, screen.digital_plot.minimumHeight())
+            screen.digital_plot.render(QPixmap(screen.digital_plot.size()))
+
+    def test_shared_load_button_uses_digital_tab(self):
+        screen = StatisticsScreen(data_path=Path("missing.csv"))
+        with patch.object(screen, "choose_digital_file") as choose_digital, \
+                patch.object(screen, "choose_data_file") as choose_data, \
+                patch.object(screen, "choose_log_file") as choose_log:
+            screen.tabs.setCurrentIndex(2)
+            screen.load_file_button.click()
+            choose_digital.assert_called_once_with()
+            choose_data.assert_not_called()
+            choose_log.assert_not_called()
+
     def test_back_button_still_emits_navigation_signal(self):
         screen = StatisticsScreen(data_path=Path("missing.csv"))
         emitted = []

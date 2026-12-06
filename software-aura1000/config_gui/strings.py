@@ -274,6 +274,11 @@ STATISTICS_NO_DATA = "No hay datos guardados de una receta ejecutada."
 STATISTICS_LOAD_ERROR = "No se pudo cargar el archivo: {filename}"
 STATISTICS_DATA_TAB = "Datos"
 STATISTICS_LOGS_TAB = "Logs"
+STATISTICS_DIGITAL_TAB = "Digitales"
+STATISTICS_DIGITAL_OUTPUTS = "Salidas"
+STATISTICS_DIGITAL_INPUTS = "Entradas"
+STATISTICS_DIGITAL_FAILURES = "Fallas"
+STATISTICS_NO_DIGITAL_DATA = "No hay señales digitales guardadas en los CSV de recetas."
 STATISTICS_LOAD_LOG_TEXT = "Cargar log"
 STATISTICS_NO_LOGS = "No hay registros disponibles."
 STATISTICS_LOG_LOAD_ERROR = "No se pudo cargar el log: {filename}"
@@ -577,6 +582,11 @@ _SPANISH_TO_ENGLISH = {
     "Pantalla temporal de estadísticas": "Temporary statistics screen",
     "Datos": "Data",
     "Logs": "Logs",
+    "Digitales": "Digital signals",
+    "Salidas": "Outputs",
+    "Entradas": "Inputs",
+    "Fallas": "Failures",
+    "No hay señales digitales guardadas en los CSV de recetas.": "No digital signals are saved in recipe CSV files.",
     "Cargar log": "Load log",
     "Cargar archivo": "Load file",
     "No hay registros disponibles.": "No logs are available.",

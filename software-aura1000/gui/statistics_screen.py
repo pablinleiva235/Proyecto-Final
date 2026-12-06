@@ -11,8 +11,9 @@ from PyQt5.QtGui import (
 )
 from PyQt5.QtWidgets import (
     QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QFileDialog,
-    QScrollArea, QTabWidget, QTextEdit,
+    QScrollArea, QTabWidget, QTextEdit, QFrame,
 )
+from config.digital_signals import DIGITALSIGNALS
 
 from config_gui.strings import (
     STATISTICS_TITLE,
@@ -22,6 +23,11 @@ from config_gui.strings import (
     STATISTICS_LOAD_ERROR,
     STATISTICS_DATA_TAB,
     STATISTICS_LOGS_TAB,
+    STATISTICS_DIGITAL_TAB,
+    STATISTICS_DIGITAL_OUTPUTS,
+    STATISTICS_DIGITAL_INPUTS,
+    STATISTICS_DIGITAL_FAILURES,
+    STATISTICS_NO_DIGITAL_DATA,
     STATISTICS_LOAD_LOG_TEXT,
     STATISTICS_LOAD_FILE_TEXT,
     STATISTICS_NO_LOGS,
@@ -40,6 +46,85 @@ _LOG_TIMESTAMP_PATTERN = re.compile(
     r"(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?) \| "
 )
 THROTTLE_FULL_TRAVEL_STEPS = 1400.0
+DATA_TAB_DIGITAL_SIGNALS = {"PLASMA"}
+DIGITAL_FAILURE_SIGNALS = {
+    name for name in DIGITALSIGNALS
+    if name.endswith("_FAIL") or name in {"MAGNETRON_WARNING", "MAGNETRON_OVERHEAT"}
+}
+
+
+class DigitalSignalsPlot(QWidget):
+    """Filas binarias de señales con un único eje temporal compartido."""
+
+    SIGNAL_COLORS = (
+        "#38BDF8", "#F97316", "#34D399", "#A78BFA", "#FACC15",
+        "#FB7185", "#2DD4BF", "#C084FC", "#4ADE80", "#60A5FA",
+        "#F472B6", "#A3E635", "#22D3EE", "#FDBA74",
+    )
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.groups = []
+        self.duration = 1.0
+        self.setMinimumHeight(220)
+
+    def set_data(self, groups, duration):
+        self.groups = groups
+        self.duration = max(float(duration), 1.0)
+        row_count = sum(len(rows) for _, rows in groups)
+        self.setMinimumHeight(max(220, 46 + row_count * 34 + len(groups) * 26))
+        self.update()
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        metrics = painter.fontMetrics()
+        label_width = max((metrics.horizontalAdvance(name) for _, rows in self.groups for name, _ in rows), default=0)
+        left = label_width + 48
+        right = self.width() - 18
+        if right <= left:
+            return
+        y = 14
+        signal_index = 0
+        for group_name, rows in self.groups:
+            painter.setPen(self.palette().text().color())
+            painter.setFont(QFont(painter.font().family(), painter.font().pointSize(), QFont.Bold))
+            painter.drawText(12, y + metrics.ascent(), strings.tr(group_name))
+            painter.setFont(QFont())
+            y += 30
+            for name, points in rows:
+                color = self.SIGNAL_COLORS[signal_index % len(self.SIGNAL_COLORS)]
+                signal_index += 1
+                center = y + 10
+                painter.setPen(self.palette().text().color())
+                painter.drawText(12, center + metrics.ascent() // 2, name)
+                painter.setPen(QPen(self.palette().mid().color(), 1))
+                painter.drawLine(left, center - 7, right, center - 7)
+                painter.drawLine(left, center + 7, right, center + 7)
+                if points:
+                    path = QPainterPath()
+                    for index, (seconds, value) in enumerate(points):
+                        x = left + seconds / self.duration * (right - left)
+                        py = center + (7 if value == 0 else -7)
+                        if index == 0:
+                            path.moveTo(x, py)
+                        else:
+                            previous_seconds, previous_value = points[index - 1]
+                            previous_x = left + previous_seconds / self.duration * (right - left)
+                            previous_y = center + (7 if previous_value == 0 else -7)
+                            path.lineTo(x, previous_y)
+                            path.lineTo(x, py)
+                    painter.setPen(QPen(QColor(color), 2))
+                    painter.drawPath(path)
+                y += 34
+            y += 4
+        axis_y = min(y + 2, self.height() - metrics.height() - 4)
+        painter.setPen(QPen(self.palette().mid().color(), 1))
+        painter.drawLine(left, axis_y, right, axis_y)
+        painter.setPen(self.palette().text().color())
+        painter.drawText(left, self.height() - metrics.descent() - 2, "0 s")
+        end_label = f"{self.duration:.0f} s"
+        painter.drawText(right - metrics.horizontalAdvance(end_label), self.height() - metrics.descent() - 2, end_label)
 
 
 class ProcessPlot(QWidget):
@@ -256,11 +341,13 @@ class StatisticsScreen(QWidget):
         self.data_path = self._explicit_data_path or RECIPE_DATA_PATH
         self._theme = "dark"
         self._log_content = None
+        self.digital_path = None
         self.create_widgets()
         self.setup_layout()
         self.connect_signals()
         self.refresh_data()
         self.refresh_logs()
+        self.refresh_digital_data()
 
     def create_widgets(self):
         self.title_label = QLabel(STATISTICS_TITLE)
@@ -306,6 +393,10 @@ class StatisticsScreen(QWidget):
         self.logs_view = QTextEdit()
         self.logs_view.setReadOnly(True)
         self.logs_view.setLineWrapMode(QTextEdit.NoWrap)
+        self.digital_title_label = QLabel(STATISTICS_NO_DIGITAL_DATA)
+        self.digital_title_label.setObjectName("SubtitleLabel")
+        self.digital_title_label.setAlignment(Qt.AlignCenter)
+        self.digital_plot = DigitalSignalsPlot()
         self.back_button = QPushButton(BACK_BUTTON_TEXT)
         self.back_button.setObjectName("StatisticsBackButton")
 
@@ -334,8 +425,22 @@ class StatisticsScreen(QWidget):
         logs_layout.setContentsMargins(0, 0, 0, 0)
         logs_layout.addWidget(self.logs_title_label)
         logs_layout.addWidget(self.logs_view, 1)
+        digital_tab = QWidget()
+        digital_layout = QVBoxLayout(digital_tab)
+        digital_layout.setContentsMargins(0, 0, 0, 0)
+        digital_layout.addWidget(self.digital_title_label)
+        self.digital_separator = QFrame()
+        self.digital_separator.setFrameShape(QFrame.HLine)
+        self.digital_separator.setFrameShadow(QFrame.Sunken)
+        self.digital_separator.setFixedHeight(2)
+        digital_layout.addWidget(self.digital_separator)
+        self.digital_scroll = QScrollArea()
+        self.digital_scroll.setWidgetResizable(True)
+        self.digital_scroll.setWidget(self.digital_plot)
+        digital_layout.addWidget(self.digital_scroll, 1)
         self.tabs.addTab(data_tab, STATISTICS_DATA_TAB)
         self.tabs.addTab(logs_tab, STATISTICS_LOGS_TAB)
+        self.tabs.addTab(digital_tab, STATISTICS_DIGITAL_TAB)
         layout.addWidget(self.tabs, 1)
         self.footer_buttons = QHBoxLayout()
         self.footer_buttons.addWidget(self.load_file_button, 1)
@@ -388,6 +493,8 @@ class StatisticsScreen(QWidget):
     def choose_active_file(self):
         if self.tabs.currentIndex() == 1:
             self.choose_log_file()
+        elif self.tabs.currentIndex() == 2:
+            self.choose_digital_file()
         else:
             self.choose_data_file()
 
@@ -425,7 +532,7 @@ class StatisticsScreen(QWidget):
     @staticmethod
     def _latest_recipe_data_path():
         try:
-            paths = RECIPE_LOG_DIRECTORY.glob("recipe_data_*.csv")
+            paths = StatisticsScreen._available_recipe_data_files()
             return max(paths, key=lambda path: path.stat().st_mtime_ns, default=None)
         except OSError:
             return None
@@ -462,6 +569,100 @@ class StatisticsScreen(QWidget):
             self.logs_view.clear()
             return
         self._load_log_file(path)
+
+    def refresh_digital_data(self):
+        path = self._latest_recipe_data_path()
+        if path is None:
+            self.digital_path = None
+            self.digital_title_label.setText(strings.tr(STATISTICS_NO_DIGITAL_DATA))
+            self.digital_plot.set_data([], 1.0)
+            return
+        self._load_digital_file(path)
+
+    def choose_digital_file(self):
+        available_files = self._available_recipe_data_files()
+        if not available_files:
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            strings.tr(STATISTICS_LOAD_DATA_TEXT),
+            str(available_files[0].parent),
+            "CSV (*.csv)",
+        )
+        if path:
+            self._load_digital_file(Path(path))
+
+    @staticmethod
+    def _available_recipe_data_files():
+        paths = set()
+        try:
+            paths.update(RECIPE_LOG_DIRECTORY.glob("recipe_data_*.csv"))
+            paths.update(RECIPE_DATA_PATH.parent.glob("recipe_data*.csv"))
+        except OSError:
+            pass
+        return list(paths)
+
+    def _load_digital_file(self, path):
+        path = Path(path)
+        grouped = {
+            STATISTICS_DIGITAL_OUTPUTS: [],
+            STATISTICS_DIGITAL_INPUTS: [],
+            STATISTICS_DIGITAL_FAILURES: [],
+        }
+        raw_data = {}
+        try:
+            with path.open("r", encoding="utf-8-sig", newline="") as handle:
+                reader = csv.DictReader(handle)
+                available = set(reader.fieldnames or ())
+                signals = [
+                    name for name in DIGITALSIGNALS
+                    if name in available and name not in DATA_TAB_DIGITAL_SIGNALS
+                ]
+                for name in signals:
+                    raw_data[name] = []
+                for row in reader:
+                    try:
+                        timestamp = datetime.fromisoformat(row.get("timestamp", ""))
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    for name in signals:
+                        value = (row.get(name) or "").strip().upper()
+                        if value in ("ACTIVO", "ACTIVE", "TRUE", "1", "ON"):
+                            raw_data[name].append((timestamp, 1.0))
+                        elif value in ("INACTIVO", "INACTIVE", "FALSE", "0", "OFF"):
+                            raw_data[name].append((timestamp, 0.0))
+        except (OSError, csv.Error, UnicodeError):
+            self.digital_title_label.setText(strings.tr(STATISTICS_LOAD_ERROR.format(filename=path.name)))
+            return False
+
+        all_times = [timestamp for readings in raw_data.values() for timestamp, _ in readings]
+        start = min(all_times) if all_times else None
+        end = max(all_times) if all_times else None
+        for name in DIGITALSIGNALS:
+            if name not in raw_data:
+                continue
+            direction = DIGITALSIGNALS[name].get("dir")
+            if name in DIGITAL_FAILURE_SIGNALS:
+                group = STATISTICS_DIGITAL_FAILURES
+            elif direction == "OUT":
+                group = STATISTICS_DIGITAL_OUTPUTS
+            else:
+                group = STATISTICS_DIGITAL_INPUTS
+            points = [((timestamp - start).total_seconds(), value)
+                      for timestamp, value in sorted(raw_data[name], key=lambda item: item[0])] if start else []
+            grouped[group].append((name, points))
+
+        visible_groups = [(name, rows) for name, rows in grouped.items() if rows]
+        duration = (end - start).total_seconds() if start and end else 1.0
+        self.digital_plot.set_data(visible_groups, duration)
+        self.digital_path = path
+        signal_count = sum(len(rows) for rows in grouped.values())
+        sample_count = sum(len(points) for rows in grouped.values() for _, points in rows)
+        self.digital_title_label.setText(strings.tr(
+            f"{path.name} · {signal_count} señales · {sample_count} muestras"
+            if signal_count else f"{path.name} · sin señales digitales guardadas"
+        ))
+        return True
 
     def choose_log_file(self):
         available_files = self._available_log_files()

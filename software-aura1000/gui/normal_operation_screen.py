@@ -18,9 +18,11 @@ from PyQt5.QtWidgets import (
 
 import config_gui.strings as text
 from gui.widgets.localization import set_localized_text, translate_widget_tree
-from gui.widgets.status_indicator import StatusIndicatorWidget
 from gui.widgets.eop_gauge import EOPGauge
-from gui.widgets.schematic_diagram import SchematicDiagramWidget
+from gui.widgets.schematic_diagram import (
+    SchematicDiagramWidget,
+    SvgStatusIndicatorWidget,
+)
 from gui.recipe_dialogs import RecipeEditorDialog, RecipeViewerDialog
 from services.recipe_service import RecipeError, RecipeService
 
@@ -44,13 +46,6 @@ class NormalOperationScreen(QWidget):
         "idle": text.EQUIPMENT_IDLE,
         "running": text.EQUIPMENT_RUNNING,
         "finished": text.EQUIPMENT_FINISHED,
-    }
-
-    DIGITAL_READOUTS = {
-        "ATM_SWITCH": "ATM Switch",
-        "LAMP1_ON_CMD": "Lámpara 1",
-        "LAMP2_ON_CMD": "Lámpara 2",
-        "LAMP3_ON_CMD": "Lámpara 3",
     }
 
     def __init__(self, parent=None, use_mock_hardware=True):
@@ -99,6 +94,7 @@ class NormalOperationScreen(QWidget):
         readings_layout.setSpacing(6)
         self.readings_scroll = QScrollArea(self.readings_panel)
         self.readings_scroll.setObjectName("OperationReadingsScroll")
+        self.readings_scroll.viewport().setObjectName("OperationReadingsViewport")
         self.readings_scroll.setWidgetResizable(True)
         self.readings_scroll.setFrameShape(QFrame.NoFrame)
         self.readings_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -114,22 +110,34 @@ class NormalOperationScreen(QWidget):
                 self._create_readout(signal_name, label, unit, decimals)
             )
 
-        self.rf_readout = self._create_rf_status()
-        self.readings_content_layout.addWidget(self.rf_readout["card"])
         self.readings_content_layout.addWidget(
             self._create_readout("THROTTLE_POSITION", "Apertura throttle", "%", 1)
         )
-        for signal_name, label in self.DIGITAL_READOUTS.items():
-            self.readings_content_layout.addWidget(
-                self._create_readout(signal_name, label, "", 0)
-            )
         self.readings_content_layout.addStretch(1)
         self.readings_scroll.setWidget(self.readings_content)
 
         self.diagram_panel = self._make_panel(text.OPERATION_DIAGRAM_TITLE)
         self.diagram_image = SchematicDiagramWidget()
+        self._diagram_indicator_widgets = {}
+        self._diagram_faults = {
+            name: False for name in ("RF", "LAMP1", "LAMP2", "LAMP3")
+        }
+        top_indicators = QHBoxLayout()
+        top_indicators.setContentsMargins(0, 0, 0, 0)
+        top_indicators.addStretch(1)
+        for name, label in (("ATM", "ATM"), ("RF", "RF")):
+            top_indicators.addWidget(self._create_diagram_indicator(name, label))
+        top_indicators.addStretch(1)
+        bottom_indicators = QHBoxLayout()
+        bottom_indicators.setContentsMargins(0, 0, 0, 0)
+        bottom_indicators.addStretch(1)
+        for name, label in (("LAMP1", "Lámpara 1"), ("LAMP2", "Lámpara 2"), ("LAMP3", "Lámpara 3")):
+            bottom_indicators.addWidget(self._create_diagram_indicator(name, label))
+        bottom_indicators.addStretch(1)
         self.set_theme("dark")
+        self.diagram_panel.layout().addLayout(top_indicators)
         self.diagram_panel.layout().addWidget(self.diagram_image, 1)
+        self.diagram_panel.layout().addLayout(bottom_indicators)
 
         self.actions_panel = self._make_panel(text.OPERATION_RECIPE_ACTIONS_TITLE)
         self.active_recipe_label = QLabel(text.ACTIVE_RECIPE_LABEL)
@@ -215,6 +223,8 @@ class NormalOperationScreen(QWidget):
         if theme not in ("light", "dark"):
             raise ValueError("El tema debe ser 'light' o 'dark'.")
         self.diagram_image.set_theme(theme)
+        for indicator in self._diagram_indicator_widgets.values():
+            indicator.set_theme(theme)
         fallback_text = f"{text.tr(text.OPERATION_DIAGRAM_LOAD_ERROR)}\n"
         fallback_text += "tubos_dark.svg" if theme == "dark" else "tubos_ligth.svg"
         self.diagram_image.set_fallback_text(fallback_text)
@@ -265,57 +275,53 @@ class NormalOperationScreen(QWidget):
         value_row.addStretch(1)
         details.addLayout(value_row)
         row.addLayout(details, 1)
-        indicator = None
-        if signal_name in self.DIGITAL_READOUTS:
-            indicator = StatusIndicatorWidget("off", text.tr("APAGADA"), size=24)
-            row.addWidget(indicator)
         self._readouts[signal_name] = {
             "card": card,
             "value": value_label,
             "unit": unit_label,
             "decimals": decimals,
-            "indicator": indicator,
             "gauge": gauge,
             "error": error_label,
         }
         return card
 
-    @staticmethod
-    def _create_rf_status():
-        card = QFrame()
-        card.setObjectName("OperationReadoutCard")
-        row = QHBoxLayout(card)
-        row.setContentsMargins(8, 4, 8, 4)
-        row.setSpacing(8)
-        indicator = StatusIndicatorWidget("off", text.tr("APAGADA"), size=24)
-        label = QLabel("RF")
-        label.setObjectName("OperationReadoutLabel")
-        state = QLabel("APAGADA")
-        state.setObjectName("OperationReadoutValue")
-        set_localized_text(state, "APAGADA")
-        row.addWidget(label)
-        row.addStretch(1)
-        row.addWidget(state)
-        row.addWidget(indicator)
-        return {"card": card, "indicator": indicator, "state": state}
+    def _create_diagram_indicator(self, name, label):
+        container = QWidget()
+        container.setObjectName("OperationDiagramIndicator")
+        row = QHBoxLayout(container)
+        row.setContentsMargins(4, 0, 4, 0)
+        row.setSpacing(6)
+        icon = SvgStatusIndicatorWidget()
+        caption = QLabel(label)
+        caption.setObjectName("OperationReadoutLabel")
+        row.addWidget(icon)
+        row.addWidget(caption)
+        self._diagram_indicator_widgets[name] = icon
+        return container
 
     def set_rf_state(self, enabled):
-        state_text = "ENCENDIDA" if enabled else "APAGADA"
-        set_localized_text(self.rf_readout["state"], state_text)
-        self.rf_readout["indicator"].set_state(
-            "on" if enabled else "off", text.tr(state_text)
-        )
+        self.set_diagram_indicator_state("RF", "on" if enabled else "off")
+
+    def set_diagram_indicator_state(self, name, state):
+        if state == "fault":
+            self._diagram_faults[name] = True
+        elif state == "on" and name in self._diagram_faults:
+            self._diagram_faults[name] = False
+        elif state == "off" and self._diagram_faults.get(name, False):
+            state = "fault"
+        self._diagram_indicator_widgets[name].set_state(state)
 
     def set_digital_state(self, signal_name, enabled):
-        readout = self._readouts.get(signal_name)
-        if readout is None:
-            return
-        state_text = "ENCENDIDA" if enabled else "APAGADA"
-        readout["value"].setProperty("i18nSourceText_text", None)
-        set_localized_text(readout["value"], state_text)
-        if readout["indicator"] is not None:
-            readout["indicator"].set_state(
-                "on" if enabled else "off", text.tr(state_text)
+        diagram_names = {
+            "ATM_SWITCH": "ATM",
+            "LAMP1_ON_CMD": "LAMP1",
+            "LAMP2_ON_CMD": "LAMP2",
+            "LAMP3_ON_CMD": "LAMP3",
+        }
+        diagram_name = diagram_names.get(signal_name)
+        if diagram_name is not None:
+            self.set_diagram_indicator_state(
+                diagram_name, "on" if enabled else "off"
             )
 
     def set_throttle_position(self, steps):

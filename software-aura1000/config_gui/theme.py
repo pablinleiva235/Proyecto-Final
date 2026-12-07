@@ -225,6 +225,13 @@ QFrame#OperationReadoutCard {{
     border-radius: 9px;
 }}
 
+QScrollArea#OperationReadingsScroll,
+QWidget#OperationReadingsViewport,
+QWidget#OperationReadingsContent,
+QWidget#OperationDiagramIndicator {{
+    background-color: transparent;
+}}
+
 QLabel#OperationReadoutLabel {{
     background-color: transparent;
     color: {TEXT_MUTED_COLOR};

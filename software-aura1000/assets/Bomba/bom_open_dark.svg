@@ -19,7 +19,7 @@
 <rect x="70" y="9" width="3" height="44" fill="#D8E5F0"/>
 <rect x="80" y="9" width="3" height="44" fill="#D8E5F0"/>
 <rect y="65" width="132" height="4" rx="2" fill="#D8E5F0"/>
-<use xlink:href="#stroke2_43_1333" fill="#58DCC5"/>
+<use xlink:href="#stroke2_43_1333" fill="#4ADE80"/>
 <mask id="stroke3_43_1333" fill="white">
 <use xlink:href="#stroke2_43_1333"/>
 </mask>

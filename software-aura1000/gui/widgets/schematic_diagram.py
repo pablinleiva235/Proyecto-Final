@@ -5,7 +5,44 @@ from pathlib import Path
 from PyQt5.QtCore import Qt, QRectF
 from PyQt5.QtGui import QColor, QFont, QPainter
 from PyQt5.QtSvg import QSvgRenderer
-from PyQt5.QtWidgets import QLabel
+from PyQt5.QtWidgets import QLabel, QWidget
+
+
+class SvgStatusIndicatorWidget(QWidget):
+    """Display one of the supplied LED SVGs without changing hardware state."""
+
+    STATES = {"on": "on", "off": "off", "fault": "alarm"}
+
+    def __init__(self, state="off", theme="dark", size=36, parent=None):
+        super().__init__(parent)
+        self._size = int(size)
+        self._theme = theme
+        self._state = "off"
+        self.setFixedSize(self._size, self._size)
+        self.set_state(state)
+
+    def set_state(self, state):
+        if state not in self.STATES:
+            raise ValueError(f"Estado visual desconocido: {state}")
+        self._state = state
+        suffix = "light" if self._theme == "light" else "dark"
+        self._renderer = QSvgRenderer(
+            str(Path(__file__).resolve().parents[2] / "assets" / "Indicadores"
+                / f"led_{self.STATES[state]}_{suffix}.svg")
+        )
+        self.update()
+
+    def set_theme(self, theme):
+        if theme not in ("light", "dark"):
+            raise ValueError("El tema debe ser 'light' o 'dark'.")
+        self._theme = theme
+        self.set_state(self._state)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        self._renderer.render(painter, QRectF(0, 0, self._size, self._size))
+        painter.end()
 
 
 class SchematicDiagramWidget(QLabel):
@@ -157,9 +194,6 @@ class SchematicDiagramWidget(QLabel):
         folder, prefix, _rect, *_variants = self.COMPONENTS[name]
         state = self._states[name]
         filename = f"{prefix}_{state}_{self._theme}.svg"
-        if name == "pump" and state == "alert" and self._theme == "dark":
-            # Preserve the legacy asset filename, which contains a stray ']'.
-            filename = "bom_alert]_dark.svg"
         renderer = QSvgRenderer(str(self._assets_dir / folder / filename))
         self._renderers[name] = renderer if renderer.isValid() else None
 

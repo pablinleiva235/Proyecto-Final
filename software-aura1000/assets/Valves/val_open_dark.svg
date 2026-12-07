@@ -15,7 +15,7 @@
 </mask>
 <path d="M22 73.5H2C0.89543 73.5 0 72.6046 0 71.5L0 51.5C0 50.3954 0.895431 49.5 2 49.5H22L22 73.5Z" stroke-width="4" stroke="#D8E5F0" mask="url(#stroke2_43_1132)"/>
 <circle cx="62" cy="61.5" r="42" fill="#2F578A" stroke-width="2" stroke="#D8E5F0"/>
-<use xlink:href="#stroke3_43_1132" fill="#58DCC5"/>
+<use xlink:href="#stroke3_43_1132" fill="#4ADE80"/>
 <mask id="stroke4_43_1132" fill="white">
 <use xlink:href="#stroke3_43_1132"/>
 </mask>

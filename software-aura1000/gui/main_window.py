@@ -666,6 +666,9 @@ class MainWindow(QMainWindow):
         self.process_controller.state_changed.connect(
             self._handle_process_module_state
         )
+        self.process_controller.fault_status_changed.connect(
+            self._handle_process_fault_status
+        )
         self.process_controller.state_changed.connect(self.recipe_sequence.process_state_changed)
         self.normal_operation_screen.set_rf_state(self.process_controller.plasma_active)
         self.process_controller.operation_error.connect(self._handle_module_error)
@@ -915,12 +918,25 @@ class MainWindow(QMainWindow):
         self.normal_operation_screen.set_equipment_status("finished")
 
     def _handle_process_module_state(self, name, enabled):
-        if name != "plasma":
+        if name == "plasma":
+            self.normal_operation_screen.set_rf_state(enabled)
+            if not enabled:
+                self.normal_operation_screen.stop_plasma_countdown()
+
+    def _handle_process_fault_status(self, signal_name, failed):
+        if not failed:
             return
-        self.normal_operation_screen.set_rf_state(enabled)
-        if enabled:
-            return
-        self.normal_operation_screen.stop_plasma_countdown()
+        indicator_by_signal = {
+            "LAMP1_FAIL": "LAMP1",
+            "LAMP2_FAIL": "LAMP2",
+            "LAMP3_FAIL": "LAMP3",
+            "PLASMA_FAIL": "RF",
+        }
+        indicator_name = indicator_by_signal.get(signal_name)
+        if indicator_name:
+            self.normal_operation_screen.set_diagram_indicator_state(
+                indicator_name, "fault"
+            )
 
     def _confirm_recipe_wafer(self):
         self.recipe_sequence.confirm_wafer_loaded(

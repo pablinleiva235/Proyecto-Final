@@ -10,6 +10,7 @@ class ProcessController(QObject):
     warning_raised = pyqtSignal(str)
     fault_monitoring_failed = pyqtSignal(str, str)
     state_changed = pyqtSignal(str, bool)
+    fault_status_changed = pyqtSignal(str, bool)
 
     IGNITION_DELAY_S = 2.0
     LAMP_FAULT_CONFIRMATION_READS = 2
@@ -191,6 +192,14 @@ class ProcessController(QObject):
                 read_fault_input("PLASMA_FAIL") if plasma_grace_passed else False
             )
             plasma = plasma_grace_passed and plasma_fail_state
+            for signal_name, failed in (
+                ("LAMP1_FAIL", lamp1),
+                ("LAMP2_FAIL", lamp2),
+                ("LAMP3_FAIL", lamp3),
+                ("PLASMA_FAIL", plasma),
+            ):
+                if failed:
+                    self.fault_status_changed.emit(signal_name, True)
             if plasma_grace_passed and not self._plasma_grace_debug_reported:
                 self._plasma_grace_debug_reported = True
                 # debugg de contorl de lamparas y plasma

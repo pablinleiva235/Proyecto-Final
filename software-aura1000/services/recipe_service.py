@@ -168,6 +168,21 @@ class RecipeService:
         if path.exists() and not overwrite:
             raise FileExistsError(path)
 
+        return self._write_recipe(recipe, path)
+
+    def save_to_path(self, recipe, path):
+        """Overwrite an existing recipe file without changing its location."""
+        self.validate(recipe, require_name=True)
+        path = Path(path).resolve()
+        if path.parent != self.directory:
+            raise RecipeError(text.RECIPE_ERROR_INVALID_LOCATION)
+        if path == self.template_path:
+            raise RecipeError(text.RECIPE_ERROR_TEMPLATE_PROTECTED)
+        if not path.is_file():
+            raise RecipeError(text.RECIPE_ERROR_FILE_NOT_FOUND)
+        return self._write_recipe(recipe, path)
+
+    def _write_recipe(self, recipe, path):
         parser = ConfigParser(interpolation=None)
         parser["RECIPE"] = {
             "name": recipe.name.strip(),

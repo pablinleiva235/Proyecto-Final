@@ -3,9 +3,11 @@ name = test_5
 description = Test 5 de Limpieza
 
 [PARAMETERS]
-o2_flow = 1.5
+o2_flow = 2
 n2_flow = 0.1
 base_pressure = 0.06
 process_pressure = 3
 process_temperature = 140
 rf_max_on_time = 90
+use_eop = true
+

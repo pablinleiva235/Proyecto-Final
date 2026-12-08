@@ -1,11 +1,17 @@
 import unittest
 from unittest.mock import Mock, call, patch
+from dataclasses import replace
+from tempfile import TemporaryDirectory
+from pathlib import Path
 
-from PyQt5.QtCore import QRectF
-from PyQt5.QtWidgets import QApplication
+from PyQt5.QtCore import QPoint, QRectF, Qt
+from PyQt5.QtTest import QTest
+from PyQt5.QtWidgets import QApplication, QMessageBox
 
 from gui.normal_operation_screen import NormalOperationScreen
 from gui.widgets.schematic_diagram import SchematicDiagramWidget
+from gui.mfc_flow_dialog import MFCFlowDialog
+from services.recipe_service import Recipe, RecipeService
 
 
 class NormalOperationEquipmentStatusTests(unittest.TestCase):
@@ -140,6 +146,111 @@ class SchematicDiagramTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             diagram.set_component_state("arm", "open")
+
+    def test_clicks_on_mfc_components_emit_the_matching_name_at_scaled_size(self):
+        diagram = SchematicDiagramWidget()
+        diagram.resize(1047, 579)
+        received = []
+        diagram.mfc_clicked.connect(received.append)
+
+        for name, expected in (("mfc_o2", "MFC1"), ("mfc_n2", "MFC2")):
+            rect = diagram.COMPONENTS[name][2]
+            QTest.mouseClick(
+                diagram,
+                Qt.LeftButton,
+                pos=QPoint(round(rect.center().x()), round(rect.center().y())),
+            )
+            self.assertEqual(received[-1], expected)
+
+        diagram.resize(800, 500)
+        rect = diagram.COMPONENTS["mfc_o2"][2]
+        scale = min(800 / diagram.CANVAS_WIDTH, 500 / diagram.CANVAS_HEIGHT)
+        x_offset = (800 - diagram.CANVAS_WIDTH * scale) / 2
+        y_offset = (500 - diagram.CANVAS_HEIGHT * scale) / 2
+        point = QPoint(
+            round(x_offset + rect.center().x() * scale),
+            round(y_offset + rect.center().y() * scale),
+        )
+        QTest.mouseClick(diagram, Qt.LeftButton, pos=point)
+        self.assertEqual(received[-1], "MFC1")
+
+
+class MFCFlowEditingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    @staticmethod
+    def recipe():
+        return Recipe(
+            name="Test", description="Test recipe", o2_flow=0.5, n2_flow=0.2,
+            base_pressure=0.5, process_pressure=1.2, process_temperature=150,
+        )
+
+    def test_no_recipe_or_running_recipe_does_not_open_editor(self):
+        screen = NormalOperationScreen()
+        with patch("gui.normal_operation_screen.MFCFlowDialog") as dialog:
+            screen._edit_mfc_flow("MFC1")
+            dialog.assert_not_called()
+            screen._set_active_recipe(self.recipe())
+            screen.set_recipe_running(True)
+            screen._edit_mfc_flow("MFC1")
+            dialog.assert_not_called()
+
+    def test_valid_flow_updates_only_the_loaded_recipe_in_memory(self):
+        screen = NormalOperationScreen()
+        screen._set_active_recipe(self.recipe())
+        dialog = Mock()
+        dialog.Accepted = 1
+        dialog.exec_.return_value = 1
+        dialog.flow = 0.75
+        with patch("gui.normal_operation_screen.MFCFlowDialog", return_value=dialog), \
+                patch("gui.normal_operation_screen.QMessageBox.question", return_value=QMessageBox.No):
+            screen._edit_mfc_flow("MFC1")
+
+        self.assertEqual(screen._active_recipe.o2_flow, 0.75)
+        self.assertEqual(screen._active_recipe.n2_flow, 0.2)
+
+    def test_invalid_recipe_after_flow_change_is_not_applied(self):
+        screen = NormalOperationScreen()
+        screen._set_active_recipe(self.recipe())
+        dialog = Mock()
+        dialog.Accepted = 1
+        dialog.exec_.return_value = 1
+        dialog.flow = 6.0  # Makes the recipe's process pressure invalid.
+        with patch("gui.normal_operation_screen.MFCFlowDialog", return_value=dialog), \
+                patch.object(screen, "_show_recipe_error") as show_error:
+            screen._edit_mfc_flow("MFC1")
+
+        self.assertEqual(screen._active_recipe.o2_flow, 0.5)
+        show_error.assert_called_once()
+
+    def test_numeric_keypad_replaces_current_value_and_accepts_valid_entry(self):
+        dialog = MFCFlowDialog("MFC1", 0.5)
+        dialog._press("0")
+        dialog._press(".")
+        dialog._press("7")
+        dialog._press("5")
+        self.assertEqual(dialog.flow, 0.75)
+        with patch.object(QMessageBox, "warning"):
+            dialog.accept()
+        self.assertEqual(dialog.result(), dialog.Accepted)
+
+    def test_saving_modified_loaded_recipe_preserves_its_file_path(self):
+        with TemporaryDirectory() as directory:
+            service = RecipeService(directory)
+            original = service.save(self.recipe())
+            alternate_name = replace(original, name="Different display name", n2_flow=0.25)
+            saved = service.save_to_path(alternate_name, original.source_path)
+
+            self.assertEqual(saved.source_path, original.source_path)
+            self.assertEqual(service.load_file(original.source_path).n2_flow, 0.25)
+
+
+class SchematicRenderingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
 
     def test_valve_rendering_applies_orientation_by_position(self):
         rect = QRectF(10, 20, 100, 80)

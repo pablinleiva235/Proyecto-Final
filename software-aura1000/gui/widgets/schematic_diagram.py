@@ -49,6 +49,7 @@ class SchematicDiagramWidget(QLabel):
     """Draw the pipework and each equipment SVG independently on one canvas."""
 
     chamber_clicked = pyqtSignal()
+    mfc_clicked = pyqtSignal(str)
 
     CANVAS_WIDTH = 1047
     CANVAS_HEIGHT = 579
@@ -231,14 +232,27 @@ class SchematicDiagramWidget(QLabel):
         painter.end()
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton and self._is_inside_chamber(event.pos()):
-            self.chamber_clicked.emit()
-            event.accept()
-            return
+        if event.button() == Qt.LeftButton:
+            component = self._component_at(event.pos(), ("chamber", "mfc_o2", "mfc_n2"))
+            if component == "chamber":
+                self.chamber_clicked.emit()
+                event.accept()
+                return
+            if component == "mfc_o2":
+                self.mfc_clicked.emit("MFC1")
+                event.accept()
+                return
+            if component == "mfc_n2":
+                self.mfc_clicked.emit("MFC2")
+                event.accept()
+                return
         super().mousePressEvent(event)
 
     def _is_inside_chamber(self, point):
-        """Map a widget click to the schematic canvas and test the chamber area."""
+        return self._component_at(point, ("chamber",)) == "chamber"
+
+    def _component_at(self, point, components):
+        """Map a widget click to the schematic canvas and hit-test components."""
         scale = min(
             self.width() / self.CANVAS_WIDTH,
             self.height() / self.CANVAS_HEIGHT,
@@ -249,10 +263,13 @@ class SchematicDiagramWidget(QLabel):
         y_offset = (self.height() - self.CANVAS_HEIGHT * scale) / 2
         canvas_x = (point.x() - x_offset) / scale
         canvas_y = (point.y() - y_offset) / scale
-        chamber_rect = self._component_render_rect(
-            "chamber", self.COMPONENTS["chamber"][2], self._states["chamber"]
-        )
-        return chamber_rect.contains(canvas_x, canvas_y)
+        for name in components:
+            rect = self._component_render_rect(
+                name, self.COMPONENTS[name][2], self._states[name]
+            )
+            if rect.contains(canvas_x, canvas_y):
+                return name
+        return None
 
     VALVE_NAMES = {
         "left_valve_1", "left_valve_2", "left_valve_3",

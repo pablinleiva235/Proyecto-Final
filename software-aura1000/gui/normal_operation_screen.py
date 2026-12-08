@@ -1,6 +1,7 @@
 """Pantalla de operación normal con lecturas y espacio para el esquema."""
 
 from dataclasses import replace
+from pathlib import Path
 import time
 
 from PyQt5.QtCore import Qt, QTimer, pyqtSignal
@@ -24,6 +25,7 @@ from gui.widgets.schematic_diagram import (
     SvgStatusIndicatorWidget,
 )
 from gui.recipe_dialogs import RecipeEditorDialog, RecipeViewerDialog
+from gui.mfc_flow_dialog import MFCFlowDialog
 from services.recipe_service import RecipeError, RecipeService
 
 
@@ -218,6 +220,7 @@ class NormalOperationScreen(QWidget):
         self.load_recipe_button.clicked.connect(self._load_recipe)
         self.view_recipe_button.clicked.connect(self._view_recipe)
         self.start_recipe_button.clicked.connect(self._start_recipe_requested)
+        self.diagram_image.mfc_clicked.connect(self._edit_mfc_flow)
 
     def set_theme(self, theme):
         if theme not in ("light", "dark"):
@@ -452,6 +455,45 @@ class NormalOperationScreen(QWidget):
         )
         self.start_recipe_button.setToolTip("")
         self.start_recipe_button.setAccessibleDescription("")
+
+    def _edit_mfc_flow(self, mfc_name):
+        if self._recipe_running or self._active_recipe is None:
+            return
+        field = {"MFC1": "o2_flow", "MFC2": "n2_flow"}.get(mfc_name)
+        if field is None:
+            return
+        dialog = MFCFlowDialog(mfc_name, getattr(self._active_recipe, field), self)
+        if dialog.exec_() != dialog.Accepted:
+            return
+
+        candidate = replace(self._active_recipe, **{field: dialog.flow})
+        try:
+            self._recipe_service.validate(candidate, require_name=True)
+        except RecipeError as error:
+            self._show_recipe_error(error)
+            return
+
+        source_path = candidate.source_path
+        is_persistable_file = (
+            source_path is not None
+            and Path(source_path).resolve() != self._recipe_service.template_path
+            and Path(source_path).is_file()
+        )
+        if is_persistable_file:
+            answer = QMessageBox.question(
+                self,
+                text.tr("Guardar cambio de caudal"),
+                text.tr("¿Desea actualizar el archivo de la receta cargada?"),
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            if answer == QMessageBox.Yes:
+                try:
+                    candidate = self._recipe_service.save_to_path(candidate, source_path)
+                except (RecipeError, OSError) as error:
+                    self._show_recipe_error(error)
+
+        self._set_active_recipe(candidate)
 
     def _start_recipe_requested(self):
         if self._recipe_running:

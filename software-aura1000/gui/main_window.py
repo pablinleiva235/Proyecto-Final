@@ -338,6 +338,9 @@ class MainWindow(QMainWindow):
         )
         self.normal_operation_screen.start_recipe_requested.connect(self._start_recipe)
         self.normal_operation_screen.stop_recipe_requested.connect(self._stop_recipe)
+        self.normal_operation_screen.diagram_image.chamber_clicked.connect(
+            self._toggle_door_from_normal_operation
+        )
         self.recipe_sequence.state_changed.connect(self._handle_recipe_state)
         self.recipe_sequence.rf_finished.connect(self._handle_rf_finished)
         self.recipe_sequence.wafer_confirmation_requested.connect(self._confirm_recipe_wafer)
@@ -867,6 +870,12 @@ class MainWindow(QMainWindow):
         self.signal_controller.start_monitoring()
         self.analog_controller.start_monitoring()
         self._attempt_normal_operation_driver_enable(1)
+
+    def _toggle_door_from_normal_operation(self):
+        """Alterna la puerta desde el esquema si no hay una receta activa."""
+        if self.recipe_sequence.is_active:
+            return
+        self.door_sequence.toggle()
 
     def _attempt_normal_operation_driver_enable(self, attempt):
         try:

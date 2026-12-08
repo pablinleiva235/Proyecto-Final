@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PyQt5.QtCore import Qt, QRectF
+from PyQt5.QtCore import Qt, QRectF, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QPainter
 from PyQt5.QtSvg import QSvgRenderer
 from PyQt5.QtWidgets import QLabel, QWidget
@@ -47,6 +47,8 @@ class SvgStatusIndicatorWidget(QWidget):
 
 class SchematicDiagramWidget(QLabel):
     """Draw the pipework and each equipment SVG independently on one canvas."""
+
+    chamber_clicked = pyqtSignal()
 
     CANVAS_WIDTH = 1047
     CANVAS_HEIGHT = 579
@@ -227,6 +229,30 @@ class SchematicDiagramWidget(QLabel):
                     )
         self._draw_labels(painter)
         painter.end()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton and self._is_inside_chamber(event.pos()):
+            self.chamber_clicked.emit()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def _is_inside_chamber(self, point):
+        """Map a widget click to the schematic canvas and test the chamber area."""
+        scale = min(
+            self.width() / self.CANVAS_WIDTH,
+            self.height() / self.CANVAS_HEIGHT,
+        )
+        if scale <= 0:
+            return False
+        x_offset = (self.width() - self.CANVAS_WIDTH * scale) / 2
+        y_offset = (self.height() - self.CANVAS_HEIGHT * scale) / 2
+        canvas_x = (point.x() - x_offset) / scale
+        canvas_y = (point.y() - y_offset) / scale
+        chamber_rect = self._component_render_rect(
+            "chamber", self.COMPONENTS["chamber"][2], self._states["chamber"]
+        )
+        return chamber_rect.contains(canvas_x, canvas_y)
 
     VALVE_NAMES = {
         "left_valve_1", "left_valve_2", "left_valve_3",

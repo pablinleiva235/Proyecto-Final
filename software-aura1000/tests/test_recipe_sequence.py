@@ -248,6 +248,36 @@ class RecipeSequenceTests(unittest.TestCase):
         self.assertEqual(rows[-1]["PLASMA_FAIL"], "")
         self.sequence._finish(False, "Fin de prueba.")
 
+    def test_start_with_door_already_open_skips_open_command_and_requests_wafer(self):
+        self.door.state = DoorState.OPEN
+        self.digital_states.update({"DOOR_OPEN": True, "DOOR_CLOSE": False})
+        confirmations = []
+        self.sequence.wafer_confirmation_requested.connect(
+            lambda: confirmations.append(True)
+        )
+
+        self.assertTrue(self.sequence.start(self.recipe))
+        self.assertEqual(confirmations, [True])
+        self.assertEqual(self.sequence.state, RecipeState.WAITING_FOR_WAFER)
+        self.assertEqual(self.door.state, DoorState.OPEN)
+        log_text = self.log_path.read_text(encoding="utf-8")
+        self.assertIn("Puerta ya abierta al iniciar", log_text)
+        self.assertNotIn("ACCION: Abrir puerta para cargar la oblea", log_text)
+
+        self.sequence.confirm_wafer_loaded(True)
+        self.assertEqual(self.door.state, DoorState.CLOSED)
+        self.sequence._finish(False, "Fin de prueba.")
+
+    def test_start_with_open_door_rejects_disagreeing_digital_inputs(self):
+        self.door.state = DoorState.OPEN
+        self.digital_states.update({"DOOR_OPEN": False, "DOOR_CLOSE": True})
+        errors = []
+        self.sequence.error_raised.connect(errors.append)
+
+        self.assertFalse(self.sequence.start(self.recipe))
+        self.assertIn("no confirman la puerta abierta", errors[-1])
+        self.assertEqual(self.sequence.state, RecipeState.IDLE)
+
     def _start_recipe_venting(self):
         self.sequence.start(self.recipe)
         self.door.state = DoorState.CLOSED

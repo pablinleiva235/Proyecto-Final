@@ -210,8 +210,9 @@ class RecipeSequence(QObject):
         self._mfc_flow_confirmation_timer.stop()
         if hasattr(self.mfc, "set_flow_confirmation_mode"):
             self.mfc.set_flow_confirmation_mode(False)
-        if self.door.state != DoorState.CLOSED:
-            self.error_raised.emit("La puerta debe estar cerrada antes de iniciar una receta.")
+        door_state = self.door.state
+        if door_state not in (DoorState.CLOSED, DoorState.OPEN):
+            self.error_raised.emit("La puerta debe estar completamente abierta o cerrada antes de iniciar una receta.")
             return False
         if self.vent.state != VentState.IDLE:
             self.error_raised.emit("El venteo debe estar detenido antes de iniciar una receta.")
@@ -220,9 +221,15 @@ class RecipeSequence(QObject):
                 or self.main_vacuum.state != MainVacuumState.IDLE):
             self.error_raised.emit("Soft Vacuum y Main Vacuum deben estar detenidos antes de iniciar una receta.")
             return False
-        if (self._digital_state_getter("DOOR_OPEN") is not False
-                or self._digital_state_getter("DOOR_CLOSE") is not True):
-            self.error_raised.emit("Las entradas digitales no confirman la puerta cerrada.")
+        expected_door_signals = (
+            (False, True) if door_state == DoorState.CLOSED else (True, False)
+        )
+        if (self._digital_state_getter("DOOR_OPEN") is not expected_door_signals[0]
+                or self._digital_state_getter("DOOR_CLOSE") is not expected_door_signals[1]):
+            door_description = "cerrada" if door_state == DoorState.CLOSED else "abierta"
+            self.error_raised.emit(
+                f"Las entradas digitales no confirman la puerta {door_description}."
+            )
             return False
         if self._use_rotating_recipe_paths:
             log_path, data_log_path = next_recipe_log_paths()
@@ -280,12 +287,15 @@ class RecipeSequence(QObject):
         if not self._record_process_sample():
             return False
         self._data_sample_timer.start()
-        if not self._perform_action("Abrir puerta para cargar la oblea", self.door.open,
-                                    outputs={"DOOR_CLOSE_CMD": False, "DOOR_OPEN_CMD": True}):
-            return False
-        if self.door.state != DoorState.OPEN:
-            self._fail("No se pudo abrir la puerta para cargar la oblea.")
-            return False
+        if door_state == DoorState.CLOSED:
+            if not self._perform_action("Abrir puerta para cargar la oblea", self.door.open,
+                                        outputs={"DOOR_CLOSE_CMD": False, "DOOR_OPEN_CMD": True}):
+                return False
+            if self.door.state != DoorState.OPEN:
+                self._fail("No se pudo abrir la puerta para cargar la oblea.")
+                return False
+        else:
+            self._log_event("Puerta ya abierta al iniciar; se omite la orden de apertura.")
         self.wafer_confirmation_requested.emit()
         return True
 

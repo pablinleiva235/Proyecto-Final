@@ -6,7 +6,7 @@
 
 1. Crear el registro e intentar habilitar y confirmar `DRIVER_ENABLE`.
 2. Si se confirma, llamar a `shutdown()` en venteo, vacío principal y Soft Vacuum, en ese orden. Un error de subsistema se registra y no impide intentar los restantes.
-3. Ejecutar `Hardware.shutdown_state(result_callback=...)` para dejar módulos y salidas en estado seguro. La salida del menú de mantenimiento conserva `DRIVER_ENABLE` activo; el apagado general mantiene su comportamiento de estado inicial.
+3. Ejecutar `Hardware.shutdown_state(result_callback=...)` para dejar módulos y salidas en estado seguro. La salida del menú de mantenimiento conserva `DRIVER_ENABLE` y `FILAMENT_ENABLE` activos; el apagado general mantiene su comportamiento de estado inicial.
 4. Leer `ATM_SWITCH`. Si indica vacío, habilitar y confirmar `DRIVER_ENABLE` si hace falta, iniciar el venteo y esperar `vent_completed`. Al terminar, aplicar nuevamente el estado seguro global. Si indica atmósfera, no iniciar el venteo.
 5. Si falla la lectura de atmósfera, la habilitación del driver o el venteo, registrar el error y volver a intentar el estado seguro global cuando sea posible.
 6. Cerrar el log, emitir los errores agregados si existen y emitir finalización. La secuencia queda pendiente durante el venteo.

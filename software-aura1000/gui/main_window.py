@@ -863,6 +863,19 @@ class MainWindow(QMainWindow):
 
     def _show_normal_operation_screen(self):
         """Muestra operación normal e inicia el monitoreo analógico."""
+        try:
+            if self.hardware.digital_read("FILAMENT_ENABLE") is not True:
+                self.hardware.digital_set("FILAMENT_ENABLE", True)
+            if self.hardware.digital_read("FILAMENT_ENABLE") is not True:
+                raise RuntimeError("la lectura de confirmación sigue inactiva")
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Error de activación del filamento",
+                f"No se pudo activar FILAMENT_ENABLE: {error}",
+            )
+            return
+
         self.normal_operation_screen.set_drivers_confirmed(False)
         self.navigation_controller.show_screen(
             NORMAL_OPERATION_SCREEN

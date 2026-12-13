@@ -14,6 +14,7 @@ class ShutdownHardware:
     def __init__(self, atm_active, disable_driver_after_shutdown=False):
         self.states = {
             "DRIVER_ENABLE": True,
+            "FILAMENT_ENABLE": True,
             "ATM_SWITCH": atm_active,
             "VENT_VALVE_CONTROL": False,
         }
@@ -29,12 +30,19 @@ class ShutdownHardware:
         self.operations.append(("set", name, active))
         self.states[name] = active
 
-    def shutdown_state(self, result_callback=None, preserve_driver_enabled=False):
+    def shutdown_state(
+        self,
+        result_callback=None,
+        preserve_driver_enabled=False,
+        preserve_filament_enabled=False,
+    ):
         self.safe_state_calls += 1
         self.operations.append(("safe_state", self.safe_state_calls))
         self.states["VENT_VALVE_CONTROL"] = False
         if preserve_driver_enabled:
             self.states["DRIVER_ENABLE"] = True
+        if preserve_filament_enabled:
+            self.states["FILAMENT_ENABLE"] = True
         if self.disable_driver_after_shutdown and self.safe_state_calls == 1:
             self.states["DRIVER_ENABLE"] = False
         if result_callback:

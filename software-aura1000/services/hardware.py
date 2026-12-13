@@ -63,7 +63,12 @@ class Hardware:
     # ===========================================================================================
     #                    FUNCION DE ESTADO SEGURO EN EL APAGADO/EMERGENCIA
     # ===========================================================================================
-    def shutdown_state(self, result_callback=None, preserve_driver_enabled=False):
+    def shutdown_state(
+        self,
+        result_callback=None,
+        preserve_driver_enabled=False,
+        preserve_filament_enabled=False,
+    ):
         """Intenta cada salida de estado seguro por separado y devuelve fallas."""
         errors = []
         driver_config = DIGITALSIGNALS.get("DRIVER_ENABLE")
@@ -71,6 +76,8 @@ class Hardware:
             if signal["dir"] != "OUT":
                 continue
             if signal_name == "DRIVER_ENABLE":
+                continue
+            if signal_name == "FILAMENT_ENABLE" and preserve_filament_enabled:
                 continue
             if driver_config is not None:
                 try:
@@ -157,6 +164,7 @@ class Hardware:
                     f"setpoint solicitado: 0.0 V; escritura ERROR: {error}",
                 )
 
+        self._preserve_filament_enable(preserve_filament_enabled, errors, result_callback)
         if driver_config is None:
             return errors
         driver_initial_active = (
@@ -179,6 +187,24 @@ class Hardware:
             errors.append(message)
             self._report_shutdown_result(result_callback, "DRIVER_ENABLE", False, str(error))
         return errors
+
+    def _preserve_filament_enable(self, preserve, errors, result_callback):
+        if not preserve:
+            return
+        try:
+            self.digital_set("FILAMENT_ENABLE", True)
+            if self.digital_read("FILAMENT_ENABLE") is not True:
+                raise RuntimeError("la lectura física continúa inactiva")
+            self._report_shutdown_result(
+                result_callback,
+                "FILAMENT_ENABLE",
+                True,
+                "salida activa preservada y confirmada físicamente",
+            )
+        except Exception as error:
+            message = f"FILAMENT_ENABLE: no se pudo preservar activa: {error}"
+            errors.append(message)
+            self._report_shutdown_result(result_callback, "FILAMENT_ENABLE", False, str(error))
 
     @staticmethod
     def _report_shutdown_result(callback, name, success, detail):

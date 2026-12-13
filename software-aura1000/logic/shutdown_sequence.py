@@ -19,6 +19,7 @@ class ShutdownSequence(QObject):
         vent_sequence,
         preserve_driver_enabled=False,
         parent=None,
+        preserve_filament_enabled=False,
     ):
         super().__init__(parent)
         self._hardware = hardware
@@ -26,6 +27,7 @@ class ShutdownSequence(QObject):
         self._main_vacuum_sequence = main_vacuum_sequence
         self._vent_sequence = vent_sequence
         self._preserve_driver_enabled = preserve_driver_enabled
+        self._preserve_filament_enabled = preserve_filament_enabled
         self._shutdown_log = None
         self._errors = []
         self._running = False
@@ -125,6 +127,7 @@ class ShutdownSequence(QObject):
             hardware_errors = self._hardware.shutdown_state(
                 result_callback=self._shutdown_log.log_result,
                 preserve_driver_enabled=self._preserve_driver_enabled,
+                preserve_filament_enabled=self._preserve_filament_enabled,
             )
             for error in hardware_errors or []:
                 self._errors.append(error)

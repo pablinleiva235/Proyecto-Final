@@ -748,7 +748,6 @@ class MainWindow(QMainWindow):
                 "alert" if main_vacuum == "error" else
                 "open" if main_vacuum == "running" else "idle"
             ),
-            "left_valve_1": "open" if states["mfc2"] else "close",
             "left_valve_2": valve_state(soft_vacuum),
             "left_valve_3": valve_state(main_vacuum),
             "vent_valve": valve_state(vent),

@@ -60,7 +60,7 @@ class SchematicDiagramWidget(QLabel):
         "left_valve_1": ("Valves", "val", QRectF(175, 60, 124, 105), "close", "half", "open"),
         "left_valve_2": ("Valves", "val", QRectF(175, 184, 124, 105), "close", "half", "open"),
         "left_valve_3": ("Valves", "val", QRectF(175, 308, 124, 105), "close", "half", "open"),
-        "vent_valve": ("Valves", "val", QRectF(423, 0, 124, 105), "close", "half", "open"),
+        "vent_valve": ("Valves", "val", QRectF(441, 0, 124, 105), "close", "half", "open"),
         "right_valve_1": ("Valves", "val", QRectF(707, 60, 124, 105), "close", "half", "open"),
         "right_valve_2": ("Valves", "val", QRectF(707, 184, 124, 105), "close", "half", "open"),
         "right_valve_3": ("Valves", "val", QRectF(707, 308, 124, 105), "close", "half", "open"),
@@ -293,6 +293,7 @@ class SchematicDiagramWidget(QLabel):
         elif name == "vent_valve":
             painter.translate(rect.center())
             painter.rotate(-90)
+            painter.scale(1, -1)
             painter.translate(-rect.center())
         renderer.render(painter, rect)
         painter.restore()

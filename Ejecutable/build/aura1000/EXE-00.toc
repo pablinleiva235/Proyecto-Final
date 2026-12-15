@@ -82,7 +82,7 @@
  [],
  False,
  False,
- 1797244149,
+ 1797343540,
  [('runw.exe',
    'C:\\Users\\carok\\Documents\\UTN\\Proyecto '
    'Final\\04_Soft\\Proyecto-Final\\.venv32\\Lib\\site-packages\\PyInstaller\\bootloader\\Windows-32bit-intel\\runw.exe',

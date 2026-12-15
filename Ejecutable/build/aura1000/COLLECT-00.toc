@@ -634,6 +634,14 @@
    'C:\\Users\\carok\\Documents\\UTN\\Proyecto '
    'Final\\04_Soft\\Proyecto-Final\\software-aura1000\\assets\\esquematico-light.svg',
    'DATA'),
+  ('assets\\icons\\eye.svg',
+   'C:\\Users\\carok\\Documents\\UTN\\Proyecto '
+   'Final\\04_Soft\\Proyecto-Final\\software-aura1000\\assets\\icons\\eye.svg',
+   'DATA'),
+  ('assets\\icons\\eye_off.svg',
+   'C:\\Users\\carok\\Documents\\UTN\\Proyecto '
+   'Final\\04_Soft\\Proyecto-Final\\software-aura1000\\assets\\icons\\eye_off.svg',
+   'DATA'),
   ('assets\\plasma_asher_app.png',
    'C:\\Users\\carok\\Documents\\UTN\\Proyecto '
    'Final\\04_Soft\\Proyecto-Final\\software-aura1000\\assets\\plasma_asher_app.png',

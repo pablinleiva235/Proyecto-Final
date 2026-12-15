@@ -293,7 +293,7 @@ class SchematicDiagramWidget(QLabel):
         elif name == "vent_valve":
             painter.translate(rect.center())
             painter.rotate(-90)
-            painter.scale(1, -1)
+            painter.scale(-1, -1)
             painter.translate(-rect.center())
         renderer.render(painter, rect)
         painter.restore()

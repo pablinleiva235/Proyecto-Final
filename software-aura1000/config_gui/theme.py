@@ -66,6 +66,7 @@ TEXTBOX_BACKGROUND_COLOR = SURFACE_COLOR
 PRIMARY_COLOR = _DEFAULT_COLORS["primary"]
 BORDER_COLOR = _DEFAULT_COLORS["border"]
 DANGER_COLOR = _DEFAULT_COLORS["fault"]
+SUCCESS_COLOR = _DEFAULT_COLORS["on"]
 TOP_BAR_COLOR = _DEFAULT_COLORS["background"]
 TEXT_COLOR = _DEFAULT_COLORS["text"]
 TEXT_MUTED_COLOR = _DEFAULT_COLORS["text_secondary"]
@@ -586,11 +587,24 @@ QLineEdit#LoginInput:focus {{
     border: {BORDER_W}px solid {PRIMARY_COLOR};
 }}
 
-QLabel#LoginErrorLabel {{
+QLabel#LoginErrorLabel, QLabel#ChangeCredentialsErrorLabel {{
     background-color: transparent;
     color: {DANGER_COLOR};
     font-size: {TEXT_FONT_SIZE}px;
     font-weight: bold;
+}}
+
+QLabel#LoginSuccessLabel {{
+    background-color: transparent;
+    color: {SUCCESS_COLOR};
+    font-size: {TEXT_FONT_SIZE}px;
+    font-weight: bold;
+}}
+
+QLabel#ChangeCredentialsLink {{
+    background-color: transparent;
+    color: {PRIMARY_COLOR};
+    font-size: {TEXT_FONT_SIZE}px;
 }}
 
 QPushButton#LoginButton {{

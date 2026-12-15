@@ -250,6 +250,27 @@ LOGIN_BUTTON_TEXT = "Ingresar"
 CANCEL_BUTTON_TEXT = "Cancelar"
 
 INVALID_CREDENTIALS_MESSAGE = "Usuario o contraseña inválidos."
+CHANGE_CREDENTIALS_LINK = "Modificar usuario y contraseña"
+CHANGE_CREDENTIALS_TITLE = "Cambiar credenciales de mantenimiento"
+CURRENT_USERNAME_LABEL = "Usuario actual"
+CURRENT_USERNAME_PLACEHOLDER = "Ingrese el usuario actual"
+CURRENT_PASSWORD_LABEL = "Contraseña actual"
+CURRENT_PASSWORD_PLACEHOLDER = "Ingrese la contraseña actual"
+NEW_USERNAME_LABEL = "Nuevo usuario"
+NEW_USERNAME_PLACEHOLDER = "Ingrese el nuevo usuario"
+NEW_PASSWORD_LABEL = "Nueva contraseña"
+NEW_PASSWORD_PLACEHOLDER = "Ingrese la nueva contraseña"
+CONFIRM_PASSWORD_LABEL = "Confirmar nueva contraseña"
+CONFIRM_PASSWORD_PLACEHOLDER = "Repita la nueva contraseña"
+SAVE_CREDENTIALS_BUTTON_TEXT = "Guardar cambios"
+CREDENTIALS_FIELDS_REQUIRED_MESSAGE = "Complete todos los campos."
+CURRENT_CREDENTIALS_INVALID_MESSAGE = "El usuario o la contraseña actual son incorrectos."
+NEW_PASSWORDS_MISMATCH_MESSAGE = "Las nuevas contraseñas no coinciden."
+CREDENTIALS_SAVE_FAILED_MESSAGE = "No se pudieron guardar las nuevas credenciales."
+CREDENTIALS_STORAGE_ERROR_MESSAGE = "No se pudo leer o inicializar el archivo de credenciales."
+CREDENTIALS_UPDATED_MESSAGE = "Credenciales actualizadas. Ingrese con las nuevas credenciales."
+SHOW_PASSWORD_TOOLTIP = "Mostrar contraseña"
+HIDE_PASSWORD_TOOLTIP = "Ocultar contraseña"
 
 
 # =============================================================================
@@ -400,6 +421,27 @@ TUTOR_NAMES = ("Ing. Andres L. Di Donato", "Nombre del tutor 2")
 
 _ACTIVE_LANGUAGE = "es"
 _SPANISH_TO_ENGLISH = {
+    CHANGE_CREDENTIALS_LINK: "Change username and password",
+    CHANGE_CREDENTIALS_TITLE: "Change maintenance credentials",
+    CURRENT_USERNAME_LABEL: "Current username",
+    CURRENT_USERNAME_PLACEHOLDER: "Enter the current username",
+    CURRENT_PASSWORD_LABEL: "Current password",
+    CURRENT_PASSWORD_PLACEHOLDER: "Enter the current password",
+    NEW_USERNAME_LABEL: "New username",
+    NEW_USERNAME_PLACEHOLDER: "Enter the new username",
+    NEW_PASSWORD_LABEL: "New password",
+    NEW_PASSWORD_PLACEHOLDER: "Enter the new password",
+    CONFIRM_PASSWORD_LABEL: "Confirm new password",
+    CONFIRM_PASSWORD_PLACEHOLDER: "Repeat the new password",
+    SAVE_CREDENTIALS_BUTTON_TEXT: "Save changes",
+    CREDENTIALS_FIELDS_REQUIRED_MESSAGE: "Complete all fields.",
+    CURRENT_CREDENTIALS_INVALID_MESSAGE: "The current username or password is incorrect.",
+    NEW_PASSWORDS_MISMATCH_MESSAGE: "The new passwords do not match.",
+    CREDENTIALS_SAVE_FAILED_MESSAGE: "The new credentials could not be saved.",
+    CREDENTIALS_STORAGE_ERROR_MESSAGE: "The credentials file could not be read or initialized.",
+    CREDENTIALS_UPDATED_MESSAGE: "Credentials updated. Sign in with the new credentials.",
+    SHOW_PASSWORD_TOOLTIP: "Show password",
+    HIDE_PASSWORD_TOOLTIP: "Hide password",
     "Tiempo de ciclo": "Cycle time",
     "Tiempo restante de plasma": "Plasma time remaining",
     "Presión y Temperatura": "Pressure and Temperature",

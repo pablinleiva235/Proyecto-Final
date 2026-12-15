@@ -15,3 +15,4 @@ build/
 dist/
 *.spec
 asher_aura1000_icon.ico
+/software-aura1000/maintenance_credentials.json

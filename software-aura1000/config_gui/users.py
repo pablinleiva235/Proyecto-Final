@@ -6,8 +6,8 @@ del desarrollo. En el futuro deberán reemplazarse por un mecanismo de
 autenticación más seguro.
 """
 
-#MAINTAINER_USERNAME = "admin"
-#MAINTAINER_PASSWORD = "admin"
+MAINTAINER_USERNAME = "Asher_Admin"
+MAINTAINER_PASSWORD = "MicroYNano2026"
 
-MAINTAINER_USERNAME = ""
-MAINTAINER_PASSWORD = ""
+#MAINTAINER_USERNAME = ""
+#MAINTAINER_PASSWORD = ""
